@@ -105,40 +105,10 @@ fi
 # Link submodules (unless --no-submodules)
 #######################################
 
-# A new worktree gets empty submodule directories. Each submodule initialized
-# in the main worktree is checked out instead as a worktree of that clone, at
-# the commit recorded by the new worktree: no new clone, and objects, fetches
-# and branches are shared with the main worktree.
+# Each submodule initialized in the main worktree is checked out as a worktree
+# of that clone (see wt-link-submodules), which sits next to this script.
 link_submodules() {
-    local main_wt sub_path main_sub wt_sub sha
-    local -a depth
-    main_wt=$(git -C "${git_root}" worktree list --porcelain | awk 'NR == 1 { print $2 }')
-    while read -r _ sub_path; do
-        main_sub="${main_wt}/${sub_path}"
-        wt_sub="${wt_dir}/${sub_path}"
-        [[ -e "${main_sub}/.git" ]] || continue
-        [[ -z "$(ls -A "${wt_sub}" 2>/dev/null)" ]] || continue
-        sha=$(git -C "${wt_dir}" rev-parse --verify --quiet "HEAD:${sub_path}") || continue
-        if ! git -C "${main_sub}" cat-file -e "${sha}^{commit}" 2>/dev/null; then
-            # Keep a shallow clone shallow, never make a full one shallow
-            depth=()
-            if [[ "$(git -C "${main_sub}" rev-parse --is-shallow-repository)" == true ]]; then
-                depth=(--depth 1)
-            fi
-            git -C "${main_sub}" fetch --quiet ${depth[@]+"${depth[@]}"} origin "${sha}" >&2 || {
-                echo "Submodule ${sub_path}: commit ${sha} not found, left empty" >&2
-                continue
-            }
-        fi
-        # Drop entries of worktrees deleted without wt-remove, which would block the path
-        git -C "${main_sub}" worktree prune 2>/dev/null || true
-        rmdir "${wt_sub}" 2>/dev/null || true
-        if ! git -C "${main_sub}" worktree add --quiet --detach "${wt_sub}" "${sha}" >&2; then
-            # Restore the empty directory: a missing one reads as a deleted submodule
-            mkdir -p "${wt_sub}"
-            echo "Submodule ${sub_path}: worktree add failed, left empty" >&2
-        fi
-    done < <(git -C "${wt_dir}" config -f .gitmodules --get-regexp '\.path$' || true)
+    "$(dirname "${BASH_SOURCE[0]}")/wt-link-submodules" "${wt_dir}"
 }
 
 if [[ "${no_submodules}" == false && -f "${wt_dir}/.gitmodules" ]]; then
