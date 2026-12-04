@@ -1,0 +1,58 @@
+#!/usr/bin/env bash
+# wt-link-submodules - Fill the empty submodule directories of a linked worktree
+#
+# Usage: wt-link-submodules [<worktree>]
+#   <worktree>  Linked worktree to fill (default: the current one)
+#
+# A new worktree gets empty submodule directories. Each submodule initialized
+# in the main worktree is checked out instead as a worktree of that clone, at
+# the commit recorded by the new worktree: no new clone, and objects, fetches
+# and branches are shared with the main worktree. Submodules already filled
+# are left alone, so running it twice is harmless.
+#
+# Used by wt-create, and as a setup script by tools that create worktrees
+# themselves (Orca).
+#
+# stderr: one line per submodule left empty
+# exit 0: done (even with submodules left empty) | exit 1: not a git worktree
+
+set -euo pipefail
+
+wt_dir=$(git -C "${1:-.}" rev-parse --show-toplevel 2>/dev/null) || {
+    echo "Not a git worktree: ${1:-.}" >&2
+    exit 1
+}
+
+[[ -f "${wt_dir}/.gitmodules" ]] || exit 0
+
+main_wt=$(git -C "${wt_dir}" worktree list --porcelain | awk 'NR == 1 { print $2 }')
+
+# The main worktree owns the clones: nothing to link there
+[[ "${main_wt}" != "${wt_dir}" ]] || exit 0
+
+while read -r _ sub_path; do
+    main_sub="${main_wt}/${sub_path}"
+    wt_sub="${wt_dir}/${sub_path}"
+    [[ -e "${main_sub}/.git" ]] || continue
+    [[ -z "$(ls -A "${wt_sub}" 2>/dev/null)" ]] || continue
+    sha=$(git -C "${wt_dir}" rev-parse --verify --quiet "HEAD:${sub_path}") || continue
+    if ! git -C "${main_sub}" cat-file -e "${sha}^{commit}" 2>/dev/null; then
+        # Keep a shallow clone shallow, never make a full one shallow
+        depth=()
+        if [[ "$(git -C "${main_sub}" rev-parse --is-shallow-repository)" == true ]]; then
+            depth=(--depth 1)
+        fi
+        git -C "${main_sub}" fetch --quiet ${depth[@]+"${depth[@]}"} origin "${sha}" >&2 || {
+            echo "Submodule ${sub_path}: commit ${sha} not found, left empty" >&2
+            continue
+        }
+    fi
+    # Drop entries of worktrees deleted without wt-remove, which would block the path
+    git -C "${main_sub}" worktree prune 2>/dev/null || true
+    rmdir "${wt_sub}" 2>/dev/null || true
+    if ! git -C "${main_sub}" worktree add --quiet --detach "${wt_sub}" "${sha}" >&2; then
+        # Restore the empty directory: a missing one reads as a deleted submodule
+        mkdir -p "${wt_sub}"
+        echo "Submodule ${sub_path}: worktree add failed, left empty" >&2
+    fi
+done < <(git -C "${wt_dir}" config -f .gitmodules --get-regexp '\.path$' || true)

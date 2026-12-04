@@ -222,6 +222,10 @@ Checking out large submodules takes minutes, so `wt` (and the tmux picker) passe
 in behind it, and a tmux message says when they are done. Errors go to `wt-submodules.log` in the
 worktree's git dir. The Claude Code hook links them before returning.
 
+The linking itself is `wt-link-submodules [<worktree>]`, which `wt-create` calls. Run it alone for a
+worktree created by another tool: in Orca, set it as the project's setup script, so agents wait for
+the submodules before starting. Submodules already filled are skipped, so it can run again safely.
+
 Two limits:
 
 - Git refuses to check out the same branch twice: keep the main worktree's submodules detached
