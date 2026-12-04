@@ -159,7 +159,8 @@ MANAGED='{
 {{ join ",\n" $plugins }}
   }
 {{- end }},
-  "effortLevel": "xhigh",
+  "effortLevel": "high",
+  "autoCompactWindow": 400000,
 {{- if .user_veberarnaud }}
   "theme": "custom:orca",
 {{- end }}

@@ -21,8 +21,12 @@ import sys
 # {section: {key: raw TOML value}}; None = top-level keys
 MANAGED = {
     None: {
-        "model": '"gpt-6-astra"',
-        "model_reasoning_effort": '"xhigh"',
+        "model": '"gpt-6.2-astra"',
+        "model_reasoning_effort": '"high"',
+        # The 272000 default window would overflow before a 400000 threshold:
+        # use the model's max window, like opus[1m] on the Claude side.
+        "model_context_window": "872000",
+        "model_auto_compact_token_limit": "400000",
         "approval_policy": '"on-request"',
         "sandbox_mode": '"workspace-write"',
     },
