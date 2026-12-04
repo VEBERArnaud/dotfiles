@@ -29,13 +29,13 @@ log_info "Configuring Claude Code plugins..."
 # Check if a marketplace is already added
 marketplace_exists() {
     local name="$1"
-    claude plugin marketplace list 2>/dev/null | grep -q "❯ ${name}"
+    grep -q "❯ ${name}" <<<"$(claude plugin marketplace list 2>/dev/null)"
 }
 
 # Check if a plugin is installed
 plugin_installed() {
     local name="$1"
-    claude plugin list 2>/dev/null | grep -q "❯ ${name}"
+    grep -q "❯ ${name}" <<<"$(claude plugin list 2>/dev/null)"
 }
 
 # Check if a plugin is enabled
@@ -44,7 +44,7 @@ plugin_enabled() {
     local output
     output=$(claude plugin list 2>/dev/null)
     # Check that the plugin line is followed by "Status: ✔ enabled"
-    echo "${output}" | awk "/❯ ${name}/{found=1} found && /Status:/{print; exit}" | grep -q "✔ enabled"
+    grep -q "✔ enabled" <<<"$(awk "/❯ ${name}/{found=1} found && /Status:/{print; exit}" <<<"${output}")"
 }
 
 # Add a marketplace if not already configured

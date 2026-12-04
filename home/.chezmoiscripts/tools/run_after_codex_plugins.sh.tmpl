@@ -23,13 +23,13 @@ log_info "Configuring Codex plugins..."
 # Check if a marketplace is already added
 marketplace_exists() {
     local name="$1"
-    codex plugin marketplace list 2>/dev/null | grep -qE "^${name}[[:space:]]"
+    grep -qE "^${name}[[:space:]]" <<<"$(codex plugin marketplace list 2>/dev/null)"
 }
 
 # Check if a plugin is installed
 plugin_installed() {
     local name="$1"
-    codex plugin list 2>/dev/null | grep -qE "^${name}[[:space:]]+installed"
+    grep -qE "^${name}[[:space:]]+installed" <<<"$(codex plugin list 2>/dev/null)"
 }
 
 # Add a marketplace if not already configured
