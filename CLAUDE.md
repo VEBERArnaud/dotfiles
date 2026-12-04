@@ -26,7 +26,7 @@ dotfiles/
     ├── .chezmoiexternal.toml         # External dependencies (zprezto, tpm, vim-plug)
     ├── .chezmoidata/                 # Pinned data (dmc.toml: DMC.app version and sha256)
     ├── .chezmoiscripts/              # Automation scripts
-    │   ├── editors/                  # Editor setup (vim, cursor)
+    │   ├── editors/                  # Editor setup (vim)
     │   ├── packages/                 # Package installation (brew, node, rust)
     │   ├── security/                 # GPG key import
     │   ├── system/darwin/            # macOS-specific scripts
@@ -192,7 +192,6 @@ Skills live in a tool-neutral location so removing either tool does not break th
 
 ### On-change (`run_onchange_`)
 
-- **`editors/run_onchange_after_cursor_extensions.sh.tmpl`** - Cursor editor extensions
 - **`editors/run_onchange_after_vim_plugins.sh.tmpl`** - Installs vim-plug plugins, generates tmuxline
 - **`system/darwin/run_onchange_after_apps.sh.tmpl`** - macOS app-level preferences
 - **`system/darwin/run_onchange_after_system_ui.sh.tmpl`** - macOS system & UI preferences
