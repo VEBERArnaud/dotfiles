@@ -178,6 +178,18 @@ To skip auto-creating the `.envrc`, use `wt --no-envrc <branch>`.
 
 **Note**: The `.envrc` only sources from the main worktree, not copies. Changes to the main `.envrc` are automatically reflected in all worktrees.
 
+### Ignored `.env` files
+
+Files that git ignores are not in a new worktree. Apps that read a `.env` themselves (dotenv)
+would start without their configuration, so every ignored `.env` or `.env.*` file of the main
+worktree is **copied** to the same path in the new worktree. Templates (`.env.example`,
+`.env.dist`, `.env.sample`, `.env.template`) are skipped, and so is anything inside an ignored
+directory such as `node_modules`.
+
+These are copies, not links: a worktree can change its `.env` without touching the main one or
+the other worktrees, and a later change to the main `.env` is not propagated. A file already in
+the worktree is never overwritten. `--no-envrc` does not skip the copy.
+
 ### Overriding Variables
 
 To customize environment variables for a specific worktree, create a `.envrc.override` file:
@@ -210,9 +222,8 @@ Checking out large submodules takes minutes, so `wt` (and the tmux picker) passe
 in behind it, and a tmux message says when they are done. Errors go to `wt-submodules.log` in the
 worktree's git dir. The Claude Code hook links them before returning.
 
-The linking itself is `wt-link-submodules [<worktree>]`, which `wt-create` calls. Run it alone for a
-worktree created by another tool: in Orca, set it as the project's setup script, so agents wait for
-the submodules before starting. Submodules already filled are skipped, so it can run again safely.
+The linking itself is `wt-link-submodules [<worktree>]`, which `wt-create` and `wt-setup` call.
+Submodules already filled are skipped, so it can run again safely.
 
 Two limits:
 
@@ -221,6 +232,31 @@ Two limits:
 - Nested submodules (a submodule's own submodules) are not linked.
 
 Use `wt --no-submodules <branch>` to keep the directories empty.
+
+## Worktrees created by other tools (`wt-setup`)
+
+`wt-setup [--no-submodules] [--no-envrc] [--no-install] [<worktree>]` prepares a linked worktree
+that something else created, the way `wt` does:
+
+1. links the submodules (`wt-link-submodules`);
+2. writes the `.envrc` that sources the main worktree's one, and allows it;
+3. copies the ignored `.env` files;
+4. installs dependencies from the lockfile (npm, yarn, pnpm or bun), with the Node version of
+   `.nvmrc` when nvm has it.
+
+Each step is skipped when already done, so it can run again. It does nothing in the main worktree.
+A failed install makes it exit non-zero; a submodule or `direnv allow` failure is only a warning.
+`wt-create` runs it with `--no-submodules --no-install` (it links submodules itself, possibly in
+the background, and `wt` installs dependencies in the new session).
+
+In Orca, set the same setup script on every project, in the project settings:
+
+```bash
+"$HOME/.local/bin/wt-setup"
+```
+
+It replaces a per-project `pnpm install` or `wt-link-submodules`. Keep it in the local settings
+rather than in a repository's `orca.yaml`, which is shared with everyone who works on it.
 
 ## Claude Code Integration
 
@@ -238,6 +274,7 @@ No restrictive flags are passed, so the default behavior applies:
 
 - Branch is auto-created if it doesn't exist (no `--no-create`)
 - `.envrc` is auto-generated from the main worktree (no `--no-envrc`)
+- Ignored `.env` files are copied from the main worktree
 
 Unlike the shell `wt` function, Claude Code calls `wt-create` directly — there is no tmux session and no dependency installation, since Claude Code doesn't need either.
 

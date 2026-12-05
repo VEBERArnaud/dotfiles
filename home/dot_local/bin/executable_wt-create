@@ -3,7 +3,7 @@
 #
 # Usage: wt-create [--no-create] [--no-envrc] [--no-submodules] [--background-submodules] [--cwd <dir>] <branch>
 #   --no-create      Error if branch doesn't exist (no auto-create)
-#   --no-envrc       Skip .envrc generation
+#   --no-envrc       Skip .envrc generation (ignored .env files are still copied)
 #   --no-submodules  Leave submodule directories empty (no linking)
 #   --background-submodules  Link submodules in a detached job, return at once
 #   --cwd <dir>      Git repo directory (default: current dir)
@@ -134,22 +134,14 @@ if [[ "${no_submodules}" == false && -f "${wt_dir}/.gitmodules" ]]; then
 fi
 
 #######################################
-# Create .envrc (unless --no-envrc)
+# .envrc and env files (wt-setup)
 #######################################
 
-if [[ "${no_envrc}" == false ]]; then
-    main_wt=$(git -C "${git_root}" worktree list | head -1 | awk '{print $1}')
-    if [[ -f "${main_wt}/.envrc" ]]; then
-        cat > "${wt_dir}/.envrc" << 'ENVRC'
-# Auto-generated: source .envrc from main worktree
-source_env_if_exists "$(git worktree list | head -1 | awk '{print $1}')/.envrc"
-
-# Local overrides (create .envrc.override to customize this worktree)
-source_env_if_exists ".envrc.override"
-ENVRC
-        direnv allow "${wt_dir}/.envrc" 2>/dev/null >&2 || true
-    fi
-fi
+# Submodules are linked above (possibly in the background), and dependencies
+# are installed by the caller if it wants them
+setup_args=(--no-submodules --no-install)
+[[ "${no_envrc}" == false ]] || setup_args+=(--no-envrc)
+"$(dirname "${BASH_SOURCE[0]}")/wt-setup" "${setup_args[@]}" "${wt_dir}"
 
 #######################################
 # Output path
