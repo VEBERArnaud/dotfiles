@@ -1,0 +1,125 @@
+#!/usr/bin/env bash
+# wt-setup - Prepare a linked worktree: submodules, .envrc, env files, dependencies
+#
+# Usage: wt-setup [--no-submodules] [--no-envrc] [--no-install] [<worktree>]
+#   --no-submodules  Leave submodule directories empty
+#   --no-envrc       Skip .envrc generation
+#   --no-install     Skip dependency installation
+#   <worktree>       Linked worktree to prepare (default: the current one)
+#
+# Steps, each skipped when already done, so running it twice is harmless:
+#   1. link submodules (wt-link-submodules)
+#   2. write a .envrc that sources the main worktree's one, and allow it
+#   3. copy the main worktree's ignored .env files (.env, .env.*), except
+#      templates (.example, .dist, .sample, .template); existing files are kept
+#   4. install dependencies from the lockfile (npm, yarn, pnpm, bun)
+#
+# Used by wt-create (with --no-install), and as a setup script by tools that
+# create worktrees themselves (Orca).
+#
+# stderr: progress and warnings
+# exit 0: done (even with warnings) | exit 1: not a linked worktree, or install failed
+
+set -euo pipefail
+
+no_submodules=false
+no_envrc=false
+no_install=false
+target="."
+
+while [[ $# -gt 0 ]]; do
+    case "$1" in
+        --no-submodules) no_submodules=true; shift ;;
+        --no-envrc)      no_envrc=true; shift ;;
+        --no-install)    no_install=true; shift ;;
+        -*)              echo "Unknown option: $1" >&2; exit 1 ;;
+        *)               target="$1"; shift ;;
+    esac
+done
+
+wt_dir=$(git -C "${target}" rev-parse --show-toplevel 2>/dev/null) || {
+    echo "Not a git worktree: ${target}" >&2
+    exit 1
+}
+
+main_wt=$(git -C "${wt_dir}" worktree list --porcelain | awk 'NR == 1 { print $2 }')
+
+# The main worktree is the source of everything below: nothing to prepare there
+[[ "${main_wt}" != "${wt_dir}" ]] || exit 0
+
+#######################################
+# 1. Submodules
+#######################################
+
+if [[ "${no_submodules}" == false ]]; then
+    "$(dirname "${BASH_SOURCE[0]}")/wt-link-submodules" "${wt_dir}"
+fi
+
+#######################################
+# 2. .envrc
+#######################################
+
+if [[ "${no_envrc}" == false && -f "${main_wt}/.envrc" && ! -e "${wt_dir}/.envrc" ]]; then
+    cat > "${wt_dir}/.envrc" << 'ENVRC'
+# Auto-generated: source .envrc from main worktree
+source_env_if_exists "$(git worktree list | head -1 | awk '{print $1}')/.envrc"
+
+# Local overrides (create .envrc.override to customize this worktree)
+source_env_if_exists ".envrc.override"
+ENVRC
+    if command -v direnv >/dev/null 2>&1; then
+        direnv allow "${wt_dir}/.envrc" >&2 || echo "direnv allow failed for ${wt_dir}/.envrc" >&2
+    fi
+fi
+
+#######################################
+# 3. Ignored .env files
+#######################################
+
+# --directory stops at ignored directories (node_modules...) instead of listing their content
+while IFS= read -r -d '' file; do
+    name=$(basename "${file}")
+    [[ "${name}" =~ ^\.env(\..+)?$ ]] || continue
+    [[ ! "${name}" =~ \.(example|dist|sample|template)$ ]] || continue
+    [[ -f "${main_wt}/${file}" && ! -e "${wt_dir}/${file}" ]] || continue
+    mkdir -p "$(dirname "${wt_dir}/${file}")"
+    command cp -p "${main_wt}/${file}" "${wt_dir}/${file}"
+    echo "Copied ${file}" >&2
+done < <(git -C "${main_wt}" ls-files -z --others --ignored --exclude-standard --directory)
+
+#######################################
+# 4. Dependencies
+#######################################
+
+[[ "${no_install}" == false ]] || exit 0
+
+cd "${wt_dir}"
+
+install=()
+if [[ -f package-lock.json ]]; then
+    install=(npm install)
+elif [[ -f yarn.lock ]]; then
+    install=(yarn install)
+elif [[ -f pnpm-lock.yaml ]]; then
+    install=(pnpm install)
+elif [[ -f bun.lockb || -f bun.lock ]]; then
+    install=(bun install)
+fi
+
+[[ ${#install[@]} -gt 0 ]] || exit 0
+
+# Use the Node version of .nvmrc when nvm has it, as the interactive shell does
+nvm_sh="${NVM_DIR:-${HOME}/.nvm}/nvm.sh"
+[[ -s "${nvm_sh}" ]] || nvm_sh="${HOMEBREW_PREFIX:-/opt/homebrew}/opt/nvm/nvm.sh"
+if [[ -f .nvmrc && -s "${nvm_sh}" ]]; then
+    export NVM_DIR="${NVM_DIR:-${HOME}/.nvm}"
+    # nvm.sh is not written for nounset
+    set +u
+    # shellcheck source=/dev/null
+    source "${nvm_sh}" --no-use
+    nvm use --silent >&2 || echo "Node $(cat .nvmrc) not installed, using $(node -v 2>/dev/null || echo none)" >&2
+    set -u
+fi
+
+echo "Running ${install[*]}" >&2
+"${install[@]}" >&2

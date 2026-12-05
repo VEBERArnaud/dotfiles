@@ -53,7 +53,7 @@ dotfiles/
     │   ├── dmc/private_api-key.tmpl  # DMC MCP API key, rendered from 1Password (600)
     │   ├── ghostty/config            # Ghostty terminal configuration
     │   └── starship.toml             # Starship prompt configuration
-    ├── dot_local/bin/                # ~/.local/bin/ scripts (sesh-picker, dmc-mcp-headers, dmc-backup, dmc-logrotate)
+    ├── dot_local/bin/                # ~/.local/bin/ scripts (sesh-picker, wt-*, dmc-mcp-headers, dmc-backup, dmc-logrotate)
     ├── dot_zprofile.d/               # ~/.zprofile.d/ drop-in files (numbered)
     ├── dot_zshenv.d/                 # ~/.zshenv.d/ drop-in files
     ├── dot_ssh/                      # SSH config with 1Password integration
