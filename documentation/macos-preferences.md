@@ -1,6 +1,6 @@
 # macOS Preferences
 
-Three scripts in `home/.chezmoiscripts/system/darwin/` configure macOS preferences automatically. They run on content change (`run_onchange_after_`) and require macOS (`{{ if .is_mac }}`).
+Two scripts in `home/.chezmoiscripts/system/darwin/` configure macOS preferences automatically. They run on content change (`run_onchange_after_`) and require macOS (`{{ if .is_mac }}`).
 
 ## Scripts
 
@@ -8,7 +8,6 @@ Three scripts in `home/.chezmoiscripts/system/darwin/` configure macOS preferenc
 | -------------------------------------- | ----------------------------------------- |
 | `run_onchange_after_system_ui.sh.tmpl` | System-level UI, input, screen settings   |
 | `run_onchange_after_apps.sh.tmpl`      | Finder, Dock, Safari, and app preferences |
-| `run_onchange_after_restart.sh.tmpl`   | Restarts affected apps to apply changes   |
 
 All scripts request `sudo` upfront and keep the sudo session alive during execution.
 
@@ -144,7 +143,7 @@ All scripts request `sudo` upfront and keep the sudo session alive during execut
 
 - Enabled categories: Applications, System Preferences, Directories, PDFs, Fonts
 - All other categories disabled (Documents, Messages, Contacts, etc.)
-- Index rebuilt from scratch on apply
+- Indexing kept enabled on the main volume (no full reindex)
 
 ### Other Apps
 
@@ -157,14 +156,8 @@ All scripts request `sudo` upfront and keep the sudo session alive during execut
 - Messages: emoji substitution, smart quotes, and spell check disabled
 - Google Chrome: trackpad/mouse backswipe disabled, native print dialog
 
-### Login Items
+## Applying the changes
 
-- Lasso (window manager) added to login items if installed
+Each script ends by restarting only the system processes that read what it wrote: `cfprefsd`, `Dock` and `Finder` for `apps`, `cfprefsd`, `SystemUIServer` and `ControlCenter` for `system_ui`. Open applications (Terminal, Safari, Mail...) are never killed: they pick up their settings at their next launch. Some changes require a full logout or restart to take effect.
 
-## Restart Script
-
-After preferences are applied, the restart script kills affected applications:
-
-Activity Monitor, Address Book, Calendar, Contacts, cfprefsd, Dock, Finder, Google Chrome, Mail, Messages, Photos, Safari, SystemUIServer, Terminal, iCal.
-
-Some changes require a full logout or restart to take effect.
+Login items (Lasso, DMC.app) are registered by `run_after_autostart.sh.tmpl`, which runs on every apply and only acts on what is missing.

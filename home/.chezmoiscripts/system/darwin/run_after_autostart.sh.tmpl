@@ -2,7 +2,9 @@
 
 #!/usr/bin/env bash
 
-# Disable autostart for apps that slow down login (launch them on demand instead)
+# Disable autostart for apps that slow down login (launch them on demand
+# instead) and register the login items that should start. Runs on every
+# apply: each block checks first and only acts when something is missing.
 
 set -euo pipefail
 
@@ -14,27 +16,68 @@ log_info "Disabling app autostart..."
 # Docker Desktop                                                              #
 ###############################################################################
 
-# Disable AutoStart in the settings store (skipped while Docker Desktop runs:
-# it would overwrite the file on quit)
+# Disable AutoStart in the settings store, only when it is on (skipped while
+# Docker Desktop runs: it would overwrite the file on quit)
 docker_settings="${HOME}/Library/Group Containers/group.com.docker/settings-store.json"
-if [[ -f "${docker_settings}" ]]; then
+if [[ -f "${docker_settings}" ]] && check_command jq \
+    && jq -e '.AutoStart == true' "${docker_settings}" &>/dev/null; then
     if pgrep -qf "Docker Desktop"; then
         log_warn "Docker Desktop is running, skipping AutoStart change"
     else
-        python3 - "${docker_settings}" <<'PYEOF'
-import json
-import sys
+        docker_tmp="$(mktemp)"
+        if jq '.AutoStart = false' "${docker_settings}" > "${docker_tmp}" \
+            && cat "${docker_tmp}" > "${docker_settings}"; then
+            log_success "Docker Desktop autostart disabled"
+        else
+            log_warn "Could not disable Docker Desktop autostart in ${docker_settings}"
+        fi
+        command rm -f "${docker_tmp}"
+    fi
+fi
 
-path = sys.argv[1]
-with open(path) as f:
-    settings = json.load(f)
+###############################################################################
+# Lasso (window manager)                                                      #
+###############################################################################
 
-if settings.get("AutoStart"):
-    settings["AutoStart"] = False
-    with open(path, "w") as f:
-        json.dump(settings, f, indent=2)
-PYEOF
-        log_success "Docker Desktop autostart disabled"
+# Start Lasso at login. Homebrew installs it in ~/Applications, an older
+# install may be in /Applications. Match login items by path: an entry
+# pointing at another Lasso.app is replaced, other apps are never touched.
+lasso_app=""
+for lasso_candidate in "${HOME}/Applications/Lasso.app" "/Applications/Lasso.app"; do
+    if [[ -d "${lasso_candidate}" ]]; then
+        lasso_app="${lasso_candidate}"
+        break
+    fi
+done
+
+if [[ -n "${lasso_app}" ]]; then
+    lasso_login_paths="$(osascript -e 'tell application "System Events" to get the path of every login item' 2>/dev/null || true)"
+    lasso_registered=false
+    lasso_old_path=""
+    IFS=',' read -ra lasso_paths <<< "${lasso_login_paths}"
+    for lasso_path in "${lasso_paths[@]}"; do
+        lasso_path="${lasso_path# }"
+        [[ -z "${lasso_path}" ]] && continue
+        if [[ "${lasso_path}" == "${lasso_app}" ]]; then
+            lasso_registered=true
+        elif [[ "${lasso_path}" == */Lasso.app ]]; then
+            lasso_old_path="${lasso_path}"
+        fi
+    done
+
+    if [[ "${lasso_registered}" == true ]]; then
+        log_info "Lasso already starts at login"
+    elif [[ -n "${lasso_old_path}" ]]; then
+        if osascript -e "tell application \"System Events\" to delete (every login item whose path is \"${lasso_old_path}\")" &>/dev/null \
+            && osascript -e "tell application \"System Events\" to make login item at end with properties {path:\"${lasso_app}\", hidden:false}" &>/dev/null; then
+            log_success "Lasso login item replaced (was ${lasso_old_path})"
+        else
+            log_warn "Could not replace the login item pointing to ${lasso_old_path} (allow the terminal to control System Events, or fix it in System Settings > General > Login Items)"
+        fi
+    elif osascript -e "tell application \"System Events\" to make login item at end with properties {path:\"${lasso_app}\", hidden:false}" &>/dev/null; then
+        log_success "Lasso set to start at login"
+    else
+        log_warn "Could not add Lasso to the login items (allow the terminal to control System Events, or add it in System Settings > General > Login Items)"
     fi
 fi
 

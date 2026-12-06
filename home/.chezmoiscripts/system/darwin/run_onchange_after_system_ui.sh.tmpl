@@ -12,6 +12,11 @@ set -euo pipefail
 
 log_info "Configuring macOS system UI settings..."
 
+# Write a preference, never fail the script on a sandboxed or missing domain
+dw() {
+    defaults write "$@" 2>/dev/null || true
+}
+
 # Ask for the administrator password upfront
 sudo -v
 
@@ -41,57 +46,57 @@ defaults -currentHost write com.apple.controlcenter Bluetooth -int 18 2>/dev/nul
 defaults -currentHost write com.apple.controlcenter Sound -int 18 2>/dev/null || true
 
 # Set highlight color to blue
-defaults write NSGlobalDomain AppleHighlightColor -string "0.772549 0.894118 1.000000" 2>/dev/null || true
+dw NSGlobalDomain AppleHighlightColor -string "0.772549 0.894118 1.000000"
 
 # Set sidebar icon size to medium
-defaults write NSGlobalDomain NSTableViewDefaultSizeMode -int 2 2>/dev/null || true
+dw NSGlobalDomain NSTableViewDefaultSizeMode -int 2
 
 # Set icon appearance to clear/light style
-defaults write NSGlobalDomain AppleIconAppearanceTheme -string "ClearLight" 2>/dev/null || true
+dw NSGlobalDomain AppleIconAppearanceTheme -string "ClearLight"
 
 # Scrollbars: Automatic
-defaults write NSGlobalDomain AppleShowScrollBars -string "Automatic" 2>/dev/null || true
+dw NSGlobalDomain AppleShowScrollBars -string "Automatic"
 
 # Disable the over-the-top focus ring animation
-defaults write NSGlobalDomain NSUseAnimatedFocusRing -bool false 2>/dev/null || true
+dw NSGlobalDomain NSUseAnimatedFocusRing -bool false
 
 # Increase window resize speed for Cocoa applications
-defaults write NSGlobalDomain NSWindowResizeTime -float 0.001 2>/dev/null || true
+dw NSGlobalDomain NSWindowResizeTime -float 0.001
 
 # Expand save panel by default
-defaults write NSGlobalDomain NSNavPanelExpandedStateForSaveMode -bool true 2>/dev/null || true
-defaults write NSGlobalDomain NSNavPanelExpandedStateForSaveMode2 -bool true 2>/dev/null || true
+dw NSGlobalDomain NSNavPanelExpandedStateForSaveMode -bool true
+dw NSGlobalDomain NSNavPanelExpandedStateForSaveMode2 -bool true
 
 # Expand print panel by default
-defaults write NSGlobalDomain PMPrintingExpandedStateForPrint -bool true 2>/dev/null || true
-defaults write NSGlobalDomain PMPrintingExpandedStateForPrint2 -bool true 2>/dev/null || true
+dw NSGlobalDomain PMPrintingExpandedStateForPrint -bool true
+dw NSGlobalDomain PMPrintingExpandedStateForPrint2 -bool true
 
 # Save to disk (not to iCloud) by default
-defaults write NSGlobalDomain NSDocumentSaveNewDocumentsToCloud -bool false 2>/dev/null || true
+dw NSGlobalDomain NSDocumentSaveNewDocumentsToCloud -bool false
 
 # Automatically quit printer app once the print jobs complete
-defaults write com.apple.print.PrintingPrefs "Quit When Finished" -bool true 2>/dev/null || true
+dw com.apple.print.PrintingPrefs "Quit When Finished" -bool true
 
 # Disable the "Are you sure you want to open this application?" dialog
-defaults write com.apple.LaunchServices LSQuarantine -bool false 2>/dev/null || true
+dw com.apple.LaunchServices LSQuarantine -bool false
 
 # Remove duplicates in the "Open With" menu
 /System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister -kill -r -domain local -domain system -domain user 2>/dev/null || true
 
 # Display ASCII control characters using caret notation in standard text views
-defaults write NSGlobalDomain NSTextShowsControlCharacters -bool true 2>/dev/null || true
+dw NSGlobalDomain NSTextShowsControlCharacters -bool true
 
 # Disable Resume system-wide
-defaults write com.apple.systempreferences NSQuitAlwaysKeepsWindows -bool false 2>/dev/null || true
+dw com.apple.systempreferences NSQuitAlwaysKeepsWindows -bool false
 
 # Disable automatic termination of inactive apps
-defaults write NSGlobalDomain NSDisableAutomaticTermination -bool true 2>/dev/null || true
+dw NSGlobalDomain NSDisableAutomaticTermination -bool true
 
 # Disable the crash reporter
-defaults write com.apple.CrashReporter DialogType -string "none" 2>/dev/null || true
+dw com.apple.CrashReporter DialogType -string "none"
 
 # Set Help Viewer windows to non-floating mode
-defaults write com.apple.helpviewer DevMode -bool true 2>/dev/null || true
+dw com.apple.helpviewer DevMode -bool true
 
 # Reveal IP address, hostname, OS version, etc. when clicking the clock in the login window
 sudo defaults write /Library/Preferences/com.apple.loginwindow AdminHostInfo HostName 2>/dev/null || true
@@ -112,10 +117,10 @@ sudo pmset -a displaysleep 0 disksleep 0 womp 1 2>/dev/null || true
 {{ end -}}
 
 # Check for software updates daily, not just once per week
-defaults write com.apple.SoftwareUpdate ScheduleFrequency -int 1 2>/dev/null || true
+dw com.apple.SoftwareUpdate ScheduleFrequency -int 1
 
 # Disable smart dashes as they're annoying when typing code
-defaults write NSGlobalDomain NSAutomaticDashSubstitutionEnabled -bool false 2>/dev/null || true
+dw NSGlobalDomain NSAutomaticDashSubstitutionEnabled -bool false
 
 ###############################################################################
 # SSD-specific tweaks                                                         #
@@ -139,54 +144,54 @@ sudo pmset -a sms 0 2>/dev/null || true
 log_info "Configuring input devices..."
 
 # Trackpad: disable tap to click for this user and for the login screen
-defaults write com.apple.driver.AppleBluetoothMultitouch.trackpad Clicking -bool false 2>/dev/null || true
+dw com.apple.driver.AppleBluetoothMultitouch.trackpad Clicking -bool false
 defaults -currentHost write NSGlobalDomain com.apple.mouse.tapBehavior -int 0 2>/dev/null || true
-defaults write NSGlobalDomain com.apple.mouse.tapBehavior -int 0 2>/dev/null || true
+dw NSGlobalDomain com.apple.mouse.tapBehavior -int 0
 
 # Trackpad: unmap bottom right corner to right-click
-defaults write com.apple.driver.AppleBluetoothMultitouch.trackpad TrackpadCornerSecondaryClick -int 0 2>/dev/null || true
-defaults write com.apple.driver.AppleBluetoothMultitouch.trackpad TrackpadRightClick -bool true 2>/dev/null || true
+dw com.apple.driver.AppleBluetoothMultitouch.trackpad TrackpadCornerSecondaryClick -int 0
+dw com.apple.driver.AppleBluetoothMultitouch.trackpad TrackpadRightClick -bool true
 defaults -currentHost write NSGlobalDomain com.apple.trackpad.trackpadCornerClickBehavior -int 0 2>/dev/null || true
 defaults -currentHost write NSGlobalDomain com.apple.trackpad.enableSecondaryClick -bool true 2>/dev/null || true
 
 # Disable "natural" (Lion-style) scrolling
-defaults write NSGlobalDomain com.apple.swipescrolldirection -bool false 2>/dev/null || true
+dw NSGlobalDomain com.apple.swipescrolldirection -bool false
 
 # Increase sound quality for Bluetooth headphones/headsets
-defaults write com.apple.BluetoothAudioAgent "Apple Bitpool Min (editable)" -int 40 2>/dev/null || true
+dw com.apple.BluetoothAudioAgent "Apple Bitpool Min (editable)" -int 40
 
 # Enable full keyboard access for all controls
-defaults write NSGlobalDomain AppleKeyboardUIMode -int 3 2>/dev/null || true
+dw NSGlobalDomain AppleKeyboardUIMode -int 3
 
 # Use scroll gesture with the Ctrl (^) modifier key to zoom
-defaults write com.apple.universalaccess closeViewScrollWheelToggle -bool true 2>/dev/null || true
-defaults write com.apple.universalaccess HIDScrollZoomModifierMask -int 262144 2>/dev/null || true
+dw com.apple.universalaccess closeViewScrollWheelToggle -bool true
+dw com.apple.universalaccess HIDScrollZoomModifierMask -int 262144
 # Follow the keyboard focus while zoomed in
-defaults write com.apple.universalaccess closeViewZoomFollowsFocus -bool true 2>/dev/null || true
+dw com.apple.universalaccess closeViewZoomFollowsFocus -bool true
 
 # Disable press-and-hold for keys in favor of key repeat
-defaults write NSGlobalDomain ApplePressAndHoldEnabled -bool false 2>/dev/null || true
+dw NSGlobalDomain ApplePressAndHoldEnabled -bool false
 
 # Set a blazingly fast keyboard repeat rate (2 = fast, 0 = too aggressive)
-defaults write NSGlobalDomain KeyRepeat -int 2 2>/dev/null || true
+dw NSGlobalDomain KeyRepeat -int 2
 
 # Set a short delay until key repeat (15 = short, 10 = too aggressive)
-defaults write NSGlobalDomain InitialKeyRepeat -int 15 2>/dev/null || true
+dw NSGlobalDomain InitialKeyRepeat -int 15
 
 # Set language and text formats
-defaults write NSGlobalDomain AppleLanguages -array "en" "fr" 2>/dev/null || true
-defaults write NSGlobalDomain AppleLocale -string "en_US@currency=EUR" 2>/dev/null || true
-defaults write NSGlobalDomain AppleMeasurementUnits -string "Centimeters" 2>/dev/null || true
-defaults write NSGlobalDomain AppleMetricUnits -bool true 2>/dev/null || true
+dw NSGlobalDomain AppleLanguages -array "en" "fr"
+dw NSGlobalDomain AppleLocale -string "en_US@currency=EUR"
+dw NSGlobalDomain AppleMeasurementUnits -string "Centimeters"
+dw NSGlobalDomain AppleMetricUnits -bool true
 
 # Set the timezone
 sudo systemsetup -settimezone "Europe/Paris" > /dev/null 2>&1 || true
 
 # Disable auto-correct
-defaults write NSGlobalDomain NSAutomaticSpellingCorrectionEnabled -bool false 2>/dev/null || true
+dw NSGlobalDomain NSAutomaticSpellingCorrectionEnabled -bool false
 
 # Remove the toolbar title rollover delay
-defaults write NSGlobalDomain NSToolbarTitleViewRolloverDelay -float 0 2>/dev/null || true
+dw NSGlobalDomain NSToolbarTitleViewRolloverDelay -float 0
 
 ###############################################################################
 # Screen                                                                      #
@@ -195,23 +200,29 @@ defaults write NSGlobalDomain NSToolbarTitleViewRolloverDelay -float 0 2>/dev/nu
 log_info "Configuring screen settings..."
 
 # Require password immediately after sleep or screen saver begins
-defaults write com.apple.screensaver askForPassword -int 1 2>/dev/null || true
-defaults write com.apple.screensaver askForPasswordDelay -int 0 2>/dev/null || true
+dw com.apple.screensaver askForPassword -int 1
+dw com.apple.screensaver askForPasswordDelay -int 0
 
 # Save screenshots to the desktop
-defaults write com.apple.screencapture location -string "${HOME}/Desktop" 2>/dev/null || true
+dw com.apple.screencapture location -string "${HOME}/Desktop"
 
 # Save screenshots in PNG format
-defaults write com.apple.screencapture type -string "png" 2>/dev/null || true
+dw com.apple.screencapture type -string "png"
 
 # Disable shadow in screenshots
-defaults write com.apple.screencapture disable-shadow -bool true 2>/dev/null || true
+dw com.apple.screencapture disable-shadow -bool true
 
 # Include date in screenshot filenames
-defaults write com.apple.screencapture include-date -bool true 2>/dev/null || true
+dw com.apple.screencapture include-date -bool true
 
 # Enable HiDPI display modes (requires restart)
 sudo defaults write /Library/Preferences/com.apple.windowserver DisplayResolutionEnabled -bool true 2>/dev/null || true
+
+# Restart the processes that read the domains written above (menu bar,
+# Control Center, screenshots); the rest applies at the next login
+for process in cfprefsd SystemUIServer ControlCenter; do
+    killall "${process}" &>/dev/null || true
+done
 
 log_success "System UI configuration complete"
 
