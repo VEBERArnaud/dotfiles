@@ -4,23 +4,7 @@ Include config.local
 ###
 # SCM
 ###
-
-# Github
-Host github.com
-    AddKeysToAgent yes
-    UseKeychain yes
-    IdentityFile ~/.ssh/id_ed25519
-
-# Gitlab
-Host gitlab.com
-    AddKeysToAgent yes
-    UseKeychain yes
-    IdentityFile ~/.ssh/id_ed25519
-
-# Bitbucket
-Host bitbucket.org
-    AddKeysToAgent yes
-    UseKeychain yes
+Host github.com gitlab.com bitbucket.org
     IdentityFile ~/.ssh/id_ed25519
 
 ###

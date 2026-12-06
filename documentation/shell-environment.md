@@ -6,7 +6,9 @@ The shell environment is split into two drop-in directories sourced automaticall
 
 ### `~/.zprofile.d/` — Login Shell
 
-Sourced by `~/.zprofile` via a `*.sh(N)` glob. These files run once per login session (terminal window, SSH session). Use this for environment variables, PATH modifications, and tool initialization.
+Sourced by `~/.zprofile` via a `*.sh(N)` glob. These files run once per login session (terminal window, SSH session). Use this for environment variables and PATH modifications. `~/.zshenv` also sources `~/.zprofile` for a first-level shell that is not a login shell (`SHLVL` 1), so scripts get the same environment.
+
+Nested shells inherit the exported variables but not shell functions or hooks: anything that defines a hook (direnv, zoxide, the nvm `chpwd` hook) belongs in `~/.zshrc`, not here.
 
 ### `~/.zshenv.d/` — Every Shell
 
@@ -26,15 +28,19 @@ fi
 
 The `(N)` glob qualifier ensures no error if the directory is empty. Files are sourced in alphabetical order, so numeric prefixes control load order.
 
+### `~/.zshrc` — Interactive Shells
+
+Loads Prezto (`~/.zpreztorc`), then sets the history size (`HISTSIZE` and `SAVEHIST` at 32768, after the Prezto history module set its own default), the Starship prompt, the direnv hook, zoxide (`z`), the nvm `.nvmrc` auto-switch hook (`load-nvmrc` on `chpwd`, with `.with_javascript`; it loads `nvm.sh` itself when the shell did not inherit the `nvm` function), the tmux autostart inside Ghostty, then `~/.aliases` and `~/.extra`.
+
 ## Numbering Convention
 
 | Range   | Category           | Description                                    |
 | ------- | ------------------ | ---------------------------------------------- |
-| `00-09` | Base environment   | Locale, editor, PATH, history, pager, terminal |
+| `00-09` | Base environment   | Locale, editor, PATH, pager, terminal          |
 | `10-19` | Package managers   | Homebrew                                       |
-| `20-29` | Languages/runtimes | Go, Node.js/nvm, Rust, Whisper                 |
-| `30-39` | Databases/services | MySQL                                          |
-| `40-49` | Shell tools        | direnv, fzf, zoxide                            |
+| `20-29` | Languages/runtimes | dotenv, Node.js/nvm, Rust, Docker, Android     |
+| `30-39` | Databases/services | (none today)                                   |
+| `40-49` | Shell tools        | fzf, tokens of CLI tools                       |
 | `50-79` | (reserved)         | Available for future use                       |
 | `80-89` | Cleanup/system     | Temp directory setup                           |
 | `90-99` | Local overrides    | Source `~/.zshenv.local`                       |
@@ -46,28 +52,28 @@ The `(N)` glob qualifier ensures no error if the directory is empty. Files are s
 | `00-locale.sh`          | No       | —                                      | Sets `LANG` and `LC_ALL` to `en_US.UTF-8`                  |
 | `01-editor.sh`          | No       | —                                      | Sets `EDITOR` and `VISUAL` to `vim`                        |
 | `02-path.sh`            | No       | —                                      | Adds `~/.local/bin` to PATH                                |
-| `03-history.sh`         | No       | —                                      | Configures zsh history (32768 entries, ignore patterns)    |
 | `04-pager.sh`           | No       | —                                      | Configures `less` as pager with sensible defaults          |
-| `05-terminal.sh`        | No       | —                                      | Sets `TERM=xterm-256color`, key timeout, cheat colors      |
+| `05-terminal.sh`        | No       | —                                      | Sets the key sequence timeout (`KEYTIMEOUT`)               |
 | `10-homebrew.sh.tmpl`   | Yes      | brew path exists                       | Initializes Homebrew shellenv, disables analytics          |
-| `21-javascript.sh.tmpl` | Yes      | `.with_javascript`                     | Loads nvm, auto-switches Node via `chpwd` hook on `.nvmrc` |
+| `21-javascript.sh.tmpl` | Yes      | `.with_javascript`                     | Sets `NVM_DIR` and loads nvm (hook in `~/.zshrc`)          |
 | `22-rust.sh.tmpl`       | Yes      | `.with_rust`                           | Adds Homebrew's rustup `bin` to PATH                       |
+| `23-docker.sh.tmpl`     | Yes      | `.with_docker`                         | Adds Docker Desktop's `~/.docker/bin` to PATH              |
 | `24-android.sh.tmpl`    | Yes      | `.with_android`                        | Sets `ANDROID_HOME`, PATH; guarded `JAVA_HOME` (JDK 21)    |
-| `30-mysql.sh`           | No       | —                                      | Configures MySQL prompt format                             |
-| `40-direnv.sh`          | No       | —                                      | Hooks direnv into zsh                                      |
 | `41-fzf.sh`             | No       | —                                      | Sets fzf default command to `rg --files --hidden`          |
-| `42-zoxide.sh`          | No       | —                                      | Initializes zoxide for smart directory jumping             |
 | `80-tmpdir.sh`          | No       | —                                      | Ensures `$TMPDIR` exists with 700 permissions              |
-| `99-local.sh`           | No       | —                                      | Sources `~/.zshenv.local` if it exists                     |
+| `99-local.sh`           | No       | —                                      | Sources `~/.zshenv.local` if it exists (login shells only) |
 
 ## Files in `~/.zshenv.d/`
 
 These files set environment variables that must be available in all shells, including non-interactive ones. They typically contain secrets injected from 1Password at `chezmoi apply` time. They follow the same numbering convention as `zprofile.d/`.
 
-| File                        | Template | Guard             | Description                             |
-| --------------------------- | -------- | ----------------- | --------------------------------------- |
-| `40-eurosport-jira.sh.tmpl` | Yes      | (always rendered) | Sets `JIRA_API_TOKEN` from 1Password    |
-| `41-things3.sh.tmpl`        | Yes      | (always rendered) | Sets `THINGS_AUTH_TOKEN` from 1Password |
+| File                                | Template | Guard                                      | Description                                     |
+| ----------------------------------- | -------- | ------------------------------------------ | ----------------------------------------------- |
+| `20-dotenv.sh.tmpl`                 | Yes      | `.with_javascript`                         | Silences dotenv v17+ tips (`DOTENV_CONFIG_QUIET`) |
+| `private_40-eurosport-jira.sh.tmpl` | Yes      | `.project_eurosport` (`.chezmoiignore`), not in CI | Sets `JIRA_API_TOKEN` from 1Password (mode 600) |
+| `private_41-things3.sh.tmpl`        | Yes      | not in CI (`.chezmoiignore`)               | Sets `THINGS_AUTH_TOKEN` from 1Password (mode 600) |
+
+Files holding a token take the `private_` prefix, so chezmoi deploys them with mode 600.
 
 ## Template Guards
 
@@ -92,3 +98,5 @@ If `.with_rust` is `false`, the rendered file is empty.
 4. Add `.tmpl` suffix if the file needs template variables
 5. Wrap content in a guard if it should be conditional: `{{- if .with_feature }}...{{- end }}`
 6. Run `chezmoi apply` to deploy
+
+When a drop-in is renamed or removed, add its old target path to `home/.chezmoiremove`: chezmoi does not delete it, and the glob would keep sourcing it.

@@ -1,0 +1,20 @@
+# Files that were renamed or removed from the source state: chezmoi does not
+# delete their old targets by itself, and the drop-in directories would keep
+# sourcing them.
+
+# Pre-rename token files (now 40-eurosport-jira.sh and 41-things3.sh)
+.zshenv.d/eurosport-jira.sh
+.zshenv.d/things3.sh
+
+# Drop-ins removed or moved to ~/.zshrc
+.zprofile.d/03-history.sh
+.zprofile.d/30-mysql.sh
+.zprofile.d/40-direnv.sh
+.zprofile.d/42-zoxide.sh
+
+# sshrc and install.d scripts: only the files chezmoi deployed, so anything
+# added by hand stays (the then empty directories are left in place)
+.install.d/dns
+.install.d/http_proxy
+.sshrc
+.sshrc.d/.aliases

@@ -11,7 +11,7 @@
 # fzf uses --delimiter='\t' --with-nth=2 to display only the formatted column
 # Bindings use {1} to get the clean session name
 
-set -o pipefail
+set -euo pipefail
 
 NOTIF_MARKER="🔵"
 
@@ -22,7 +22,7 @@ NOTIF_MARKER="🔵"
 # Get all tmux sessions that have a pending Claude Code notification
 get_notif_sessions() {
     tmux list-sessions -F '#{session_name}:#{@claude-notif}' 2>/dev/null \
-        | grep ':1$' | cut -d: -f1
+        | grep ':1$' | cut -d: -f1 || true
 }
 
 # List sesh sessions with notification markers
@@ -33,13 +33,12 @@ sesh_list_with_markers() {
 
     sesh list --icons "$@" | while IFS= read -r line; do
         # Extract session name (everything after icon + space)
-        local name
-        name=$(echo "$line" | sed 's/^[^ ]* *//')
+        local name="${line#* }"
+        name="${name#"${name%%[! ]*}"}"
         # Extract icon (everything before first space + the space)
-        local icon
-        icon=$(echo "$line" | sed 's/^\([^ ]* \).*/\1/')
+        local icon="${line%%" "*} "
 
-        if [[ -n "$notif_sessions" ]] && echo "$notif_sessions" | grep -qxF "$name"; then
+        if [[ -n "$notif_sessions" ]] && grep -qxF "$name" <<< "$notif_sessions"; then
             printf '%s\t%s%s %s\n' "$name" "$icon" "$NOTIF_MARKER" "$name"
         else
             printf '%s\t%s  %s\n' "$name" "$icon" "$name"
@@ -70,7 +69,7 @@ selected=$(sesh_list_with_markers | fzf-tmux -p 80%,70% \
     --bind "ctrl-x:change-prompt(📁  )+reload($self --list -z)" \
     --bind 'ctrl-f:change-prompt(🔎  )+reload(fd -H -d 2 -t d -E .git -E node_modules . ~)' \
     --bind "ctrl-d:execute(tmux kill-session -t {1})+change-prompt(⚡  )+reload($self --list)" \
-    --preview 'sesh preview {1}')
+    --preview 'sesh preview {1}') || true
 
 [[ -z "$selected" ]] && exit 0
 

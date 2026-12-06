@@ -10,7 +10,7 @@ pre-commit:
   parallel: true
   jobs:
     - name: shellcheck scripts
-      glob: "home/{dot_claude/scripts,dot_install.d,dot_local/bin}/executable_*"
+      glob: "home/{dot_claude/scripts,dot_local/bin}/executable_*"
       run: shellcheck -s bash -e SC1091 {staged_files}
 
     - name: shellcheck script templates

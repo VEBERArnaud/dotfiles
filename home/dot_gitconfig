@@ -6,7 +6,7 @@
   cm = commit -m
   co = checkout
   cs = commit --squash
-  dfm = diff master...
+  dfm = diff main...
   lg = log --color --graph --pretty=format:'%Cred%h%Creset -%C(yellow)%d%Creset %s %Cgreen(%cr) %C(bold blue)<%an>%Creset' --abbrev-commit
   ma = merge --abort
   mc = merge --continue
@@ -20,8 +20,8 @@
   ri = rebase -i
   rso = remote set-url origin
   sa = submodule add
-  si = submodule init --recursive
-  sr = submodule dinit
+  si = submodule update --init --recursive
+  sr = submodule deinit
   st = status
   su = submodule foreach git pull
   # Worktree
@@ -33,16 +33,6 @@
 [apply]
   # Detect whitespace errors when applying a patch
   whitespace = fix
-
-[branch]
-  autosetuprebase = always
-
-[color]
-  branch = auto
-  diff = auto
-  interactive = auto
-  status = auto
-  ui = true
 
 [color "branch"]
   current = yellow reverse
@@ -88,18 +78,10 @@
 [diff]
   # Detect copies as well as renames
   renames = copies
-  compactionHeuristic = true
   colorMoved = default
-
-[diff "bin"]
-  # Use `hexdump` to diff binary files
-  textconv = hexdump -v -C
 
 [fetch]
   prune = true
-
-[gc]
-  auto = 1
 
 [init]
   defaultBranch = main
@@ -110,7 +92,6 @@
 [merge]
   # Include summaries of merged commits in newly created merge commit messages
   log = true
-  summary = true
   tool = vimdiff
   conflictstyle = diff3
 

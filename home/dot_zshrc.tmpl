@@ -3,11 +3,50 @@ if [[ -s "${ZDOTDIR:-$HOME}/.zprezto/init.zsh" ]]; then
   source "${ZDOTDIR:-$HOME}/.zprezto/init.zsh"
 fi
 
+# History size (the prezto history module sets its own default on load)
+HISTSIZE=32768
+SAVEHIST=32768
+
 # Remove zprezto git alias that conflicts with Google Workspace CLI
 unalias gws 2>/dev/null
 
 # Starship prompt
 eval "$(starship init zsh)"
+
+# direnv
+eval "$(direnv hook zsh)"
+
+# zoxide for directory jumping
+eval "$(zoxide init zsh)"
+{{- if .with_javascript }}
+
+# Auto-switch Node version when entering a directory with .nvmrc
+# (nvm itself is loaded by ~/.zprofile.d, which only login shells read)
+if (( ! $+functions[nvm] )) && [[ -s "${HOMEBREW_PREFIX}/opt/nvm/nvm.sh" ]]; then
+  source "${HOMEBREW_PREFIX}/opt/nvm/nvm.sh"
+fi
+if (( $+functions[nvm] )); then
+  autoload -U add-zsh-hook
+  load-nvmrc() {
+    local nvmrc_path nvmrc_node_version
+    nvmrc_path="$(nvm_find_nvmrc)"
+    if [ -n "$nvmrc_path" ]; then
+      nvmrc_node_version=$(nvm version "$(cat "${nvmrc_path}")")
+      if [ "$nvmrc_node_version" = "N/A" ]; then
+        echo "Node $(cat "${nvmrc_path}") not installed, using default"
+        nvm use default
+      elif [ "$nvmrc_node_version" != "$(nvm version)" ]; then
+        nvm use
+      fi
+    elif [ -n "$(PWD=$OLDPWD nvm_find_nvmrc)" ] && [ "$(nvm version)" != "$(nvm version default)" ]; then
+      echo "Reverting to default Node"
+      nvm use default
+    fi
+  }
+  add-zsh-hook chpwd load-nvmrc
+  load-nvmrc
+fi
+{{- end }}
 
 # Autostart tmux only when running inside Ghostty
 # Use a separate socket named "main" to avoid attaching to any tmux sessions
@@ -30,10 +69,3 @@ unsetopt CORRECT
 
 # ~/.extra can be used for other settings you don't want to commit.
 [[ -f ~/.extra ]] && source ~/.extra
-{{- if .with_docker }}
-# The following lines have been added by Docker Desktop to enable Docker CLI completions.
-fpath=({{ .chezmoi.homeDir }}/.docker/completions $fpath)
-autoload -Uz compinit
-(( ${+_comps[docker]} )) || compinit
-# End of Docker CLI completions
-{{- end }}

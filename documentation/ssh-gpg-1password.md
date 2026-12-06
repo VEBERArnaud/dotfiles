@@ -6,15 +6,9 @@ SSH keys and GPG keys are managed through 1Password, avoiding manual key distrib
 
 The SSH config is deployed from `home/dot_ssh/config.tmpl` to `~/.ssh/config`.
 
-### Host-Specific Settings
+### SCM Providers
 
-Ed25519 keys are configured for SCM providers:
-
-| Host            | Key                 | Keychain | AddKeysToAgent |
-| --------------- | ------------------- | -------- | -------------- |
-| `github.com`    | `~/.ssh/id_ed25519` | Yes      | Yes            |
-| `gitlab.com`    | `~/.ssh/id_ed25519` | Yes      | Yes            |
-| `bitbucket.org` | `~/.ssh/id_ed25519` | Yes      | Yes            |
+`github.com`, `gitlab.com` and `bitbucket.org` share one block that sets `IdentityFile ~/.ssh/id_ed25519` (the Ed25519 key from 1Password). It is not in `Host *`: `IdentityFile` adds up across blocks and, once set, replaces ssh's default identities on every other host.
 
 ### Global Settings (`Host *`)
 

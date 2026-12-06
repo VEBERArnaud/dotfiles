@@ -15,17 +15,18 @@
 # 5. behind   - commits behind main
 # 6. loading  - ⏳ while fetching PR/CI (initial display only)
 
-set -o pipefail
+set -euo pipefail
 
 # =============================================================================
 # Global data (fetched once at startup)
 # =============================================================================
 
-main_branch=$(git symbolic-ref refs/remotes/origin/HEAD 2>/dev/null | sed 's@^refs/remotes/origin/@@')
-[[ -z "$main_branch" ]] && main_branch="main"
+main_branch=$(git symbolic-ref refs/remotes/origin/HEAD 2>/dev/null || true)
+main_branch="${main_branch#refs/remotes/origin/}"
+[[ -n "$main_branch" ]] || main_branch="main"
 
-merged_branches=$(git branch --merged "$main_branch" 2>/dev/null | sed 's/^[* ]*//')
-remote_branches=$(git for-each-ref --format='%(refname:short)' refs/remotes/origin 2>/dev/null | sed 's@^origin/@@')
+merged_branches=$(git branch --merged "$main_branch" 2>/dev/null | sed 's/^[* ]*//' || true)
+remote_branches=$(git for-each-ref --format='%(refname:short)' refs/remotes/origin 2>/dev/null | sed 's@^origin/@@' || true)
 
 # =============================================================================
 # Status helper functions
@@ -38,7 +39,7 @@ get_orphan_status() {
   local branch="$1"
   [[ "$branch" == "$main_branch" ]] && return 1
   [[ -z "$remote_branches" ]] && return 1
-  echo "$remote_branches" | grep -qxF "$branch" && return 1
+  grep -qxF "$branch" <<< "$remote_branches" && return 1
   echo "☠ orphan"
 }
 
@@ -47,7 +48,7 @@ get_orphan_status() {
 get_merged_status() {
   local branch="$1"
   [[ "$branch" == "$main_branch" ]] && return 1
-  echo "$merged_branches" | grep -qxF "$branch" || return 1
+  grep -qxF "$branch" <<< "$merged_branches" || return 1
   echo "✓ merged"
 }
 
@@ -58,11 +59,11 @@ get_pr_status() {
   local branch="$1" pr_data="$2"
   [[ -z "$pr_data" || "$pr_data" == "[]" ]] && return 1
 
-  local pr_info=$(echo "$pr_data" | jq -r ".[] | select(.headRefName == \"$branch\") | \"\(.number) \(.isDraft)\"" 2>/dev/null)
+  local pr_info pr_num is_draft
+  pr_info=$(jq -r --arg b "$branch" '.[] | select(.headRefName == $b) | "\(.number) \(.isDraft)"' <<< "$pr_data" 2>/dev/null || true)
   [[ -z "$pr_info" ]] && return 1
 
-  local pr_num=$(echo "$pr_info" | awk '{print $1}')
-  local is_draft=$(echo "$pr_info" | awk '{print $2}')
+  read -r pr_num is_draft <<< "$pr_info"
 
   if [[ "$is_draft" == "true" ]]; then
     echo "◇ draft #${pr_num}"
@@ -78,14 +79,14 @@ get_ci_status() {
   local branch="$1" ci_data="$2"
   [[ -z "$ci_data" || "$ci_data" == "[]" ]] && return 1
 
-  local ci_info=$(echo "$ci_data" | jq -r ".[] | select(.headBranch == \"$branch\") | \"\(.status) \(.conclusion)\"" 2>/dev/null | head -1)
+  local ci_info run_status conclusion
+  ci_info=$(jq -r --arg b "$branch" 'first(.[] | select(.headBranch == $b)) | "\(.status) \(.conclusion)"' <<< "$ci_data" 2>/dev/null || true)
   [[ -z "$ci_info" ]] && return 1
 
-  local run_status=$(echo "$ci_info" | awk '{print $1}')
-  local conclusion=$(echo "$ci_info" | awk '{print $2}')
+  read -r run_status conclusion <<< "$ci_info"
 
   if [[ "$run_status" == "completed" ]]; then
-    [[ "$conclusion" == "success" ]] && echo "(CI ✓)" || echo "(CI ✗)"
+    if [[ "$conclusion" == "success" ]]; then echo "(CI ✓)"; else echo "(CI ✗)"; fi
   elif [[ "$run_status" == "in_progress" || "$run_status" == "queued" ]]; then
     echo "(CI ⏳)"
   else
@@ -98,8 +99,8 @@ get_ci_status() {
 get_pr_ci_status() {
   local branch="$1" pr_data="$2" ci_data="$3"
 
-  local pr=$(get_pr_status "$branch" "$pr_data")
-  [[ -z "$pr" ]] && return 1
+  local pr ci
+  pr=$(get_pr_status "$branch" "$pr_data") || return 1
 
   # Draft PRs don't show CI
   if [[ "$pr" == *"draft"* ]]; then
@@ -108,7 +109,7 @@ get_pr_ci_status() {
   fi
 
   # Open PRs: append CI if available
-  local ci=$(get_ci_status "$branch" "$ci_data")
+  ci=$(get_ci_status "$branch" "$ci_data") || ci=""
   if [[ -n "$ci" ]]; then
     echo "$pr $ci"
   else
@@ -122,7 +123,8 @@ get_behind_status() {
   local branch="$1" path="$2"
   [[ "$branch" == "$main_branch" ]] && return 1
 
-  local behind=$(git -C "$path" rev-list --count HEAD.."$main_branch" 2>/dev/null || echo "0")
+  local behind
+  behind=$(git -C "$path" rev-list --count HEAD.."$main_branch" 2>/dev/null || echo "0")
   [[ "$behind" -gt 0 ]] || return 1
   echo "⚠ ${behind} behind"
 }
@@ -131,23 +133,31 @@ get_behind_status() {
 # Main list builder
 # =============================================================================
 
+# List worktrees on a branch as "<path>\t<branch>" (bare and detached ones
+# have no branch field); --porcelain -z keeps paths with spaces intact
+list_worktrees() {
+  local field path="" branch=""
+  while IFS= read -r -d '' field; do
+    case "$field" in
+      "worktree "*) path="${field#worktree }"; branch="" ;;
+      "branch "*) branch="${field#branch refs/heads/}" ;;
+      "") [[ -n "$branch" ]] && printf '%s\t%s\n' "$path" "$branch"; path=""; branch="" ;;
+    esac
+  done < <(git worktree list --porcelain -z 2>/dev/null || true)
+  # Last record when the output does not end with an empty field
+  if [[ -n "$branch" ]]; then printf '%s\t%s\n' "$path" "$branch"; fi
+}
+
 # Build worktree list with status indicators
 # Args: $1=pr_data (optional), $2=ci_data (optional)
 # When called without args, shows ⏳ for branches that might have PR/CI
 build_worktree_list() {
-  local pr_data="$1" ci_data="$2"
-  local is_loading=$([[ -z "$pr_data" && -z "$ci_data" ]] && echo "true" || echo "false")
-  local worktree_list=""
+  local pr_data="${1:-}" ci_data="${2:-}"
+  local is_loading=false path branch status
+  [[ -z "$pr_data" && -z "$ci_data" ]] && is_loading=true
 
-  while IFS= read -r line; do
-    local path=$(echo "$line" | awk '{print $1}')
-    local branch=$(echo "$line" | awk '{print $3}' | tr -d '[]')
-
-    # Skip bare or detached worktrees
-    [[ -z "$branch" || "$branch" == "detached" ]] && continue
-
+  while IFS=$'\t' read -r path branch; do
     # Determine status using priority chain (first match wins)
-    local status=""
     status=$(get_orphan_status "$branch") ||
     status=$(get_merged_status "$branch") ||
     status=$(get_pr_ci_status "$branch" "$pr_data" "$ci_data") ||
@@ -156,14 +166,12 @@ build_worktree_list() {
     status=""
 
     # Show loading indicator for branches that might have PR/CI (initial display only)
-    if [[ "$is_loading" == "true" && -z "$status" && "$branch" != "$main_branch" ]]; then
+    if [[ "$is_loading" == true && -z "$status" && "$branch" != "$main_branch" ]]; then
       status="⏳"
     fi
 
-    worktree_list+="${branch}\t${status}\t${path}\n"
-  done < <(git worktree list 2>/dev/null)
-
-  echo -e "$worktree_list" | grep -v '^$'
+    printf '%s\t%s\t%s\n' "$branch" "$status" "$path"
+  done < <(list_worktrees)
 }
 
 # =============================================================================
@@ -171,6 +179,7 @@ build_worktree_list() {
 # =============================================================================
 
 find_free_port() {
+  local port
   for port in $(shuf -i 6000-7000 -n 10); do
     nc -z localhost "$port" 2>/dev/null || { echo "$port"; return; }
   done
@@ -178,8 +187,7 @@ find_free_port() {
 }
 
 port=$(find_free_port)
-tmp_file="/tmp/wt-picker-$$"
-spinner_pid=""
+tmp_file=$(mktemp "${TMPDIR:-/tmp}/wt-picker.XXXXXX")
 
 # Background: animated spinner in border label
 (
@@ -206,7 +214,7 @@ spinner_pid=$!
   ci_data=$(gh run list --json headBranch,status,conclusion --limit 100 2>/dev/null || echo "")
 
   # Stop spinner and show completion indicator
-  kill $spinner_pid 2>/dev/null
+  kill "$spinner_pid" 2>/dev/null || true
   curl -s "localhost:$port" -d "change-border-label: worktrees ✓ " 2>/dev/null || true
 
   # Reload list with PR/CI data
@@ -222,7 +230,7 @@ spinner_pid=$!
 bg_pid=$!
 
 # Cleanup on exit
-trap "rm -f $tmp_file; kill $bg_pid $spinner_pid 2>/dev/null" EXIT
+trap 'rm -f "$tmp_file"; kill "$bg_pid" "$spinner_pid" 2>/dev/null || true' EXIT
 
 # =============================================================================
 # Run picker
@@ -236,15 +244,20 @@ output=$(build_worktree_list | fzf-tmux -p 80%,60% \
   --prompt='wt> ' \
   --header='Select worktree or type branch name to create' \
   --preview='git -C {3} log --oneline -8 2>/dev/null' \
-  --print-query)
+  --print-query) || true
 
-query=$(echo "$output" | sed -n '1p')
-selected=$(echo "$output" | sed -n '2p')
+query=$(sed -n '1p' <<< "$output")
+selected=$(sed -n '2p' <<< "$output")
 
 if [[ -n "$selected" ]]; then
-  path=$(echo "$selected" | cut -f3)
+  path=$(cut -f3 <<< "$selected")
   sesh connect "$path"
 elif [[ -n "$query" ]]; then
-  source ~/.aliases
-  wt "$query"
+  # New worktree: wt-create makes it, the first shell in it installs
+  # dependencies (.wt-new marker, see wt in ~/.aliases)
+  existing=$(git worktree list --porcelain 2>/dev/null || true)
+  path=$(wt-create --background-submodules "$query")
+  grep -qxF "worktree $path" <<< "$existing" || touch "$path/.wt-new"
+  zoxide add "$path" 2>/dev/null || true
+  sesh connect "$path"
 fi
