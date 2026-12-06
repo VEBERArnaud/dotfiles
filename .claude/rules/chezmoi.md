@@ -57,6 +57,10 @@ Available in `.tmpl` files via `{{ .variable }}`:
 
 - `.has_elgato`, `.has_insta360`, `.has_scanner`
 
+### SSH key (hostname-based)
+
+- `.has_ssh_key`: host holding the Ed25519 key pair (`~/.ssh/id_ed25519`)
+
 ### Feature flags
 
 - `.with_android`, `.with_aws`, `.with_consul`, `.with_docker`, `.with_javascript`
@@ -87,10 +91,10 @@ set -euo pipefail
 ### Available functions from common.tmpl
 
 - `log_info`, `log_success`, `log_warn`, `log_error`
-- `check_command`, `require_command`
+- `check_command`
+- `op_ready "<what>"`: 1Password CLI installed and signed in, else warns that `<what>` is skipped and returns 1 (`op_ready "..." || exit 0`); check first whether there is work to do, so a normal apply makes no `op` call
+- `brew_shellenv`: loads the Homebrew environment (`HOMEBREW_PREFIX`, `PATH`), returns 1 without brew
 - `retry` (with exponential backoff)
-- `is_mac`, `is_linux`
-- `check_file`, `check_command_available`
 
 ## AI agents (Claude Code + Codex)
 

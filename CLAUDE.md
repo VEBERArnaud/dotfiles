@@ -99,6 +99,10 @@ The configuration uses Go templates with variables defined in `.chezmoi.toml.tmp
 - `has_insta360` - Insta360 Link webcam
 - `has_scanner` - Fujitsu ScanSnap scanner
 
+### SSH Key Flag (hostname-based)
+
+- `has_ssh_key` - Host holding the Ed25519 key pair from 1Password (`~/.ssh/id_ed25519`, ignored elsewhere, checked by verify)
+
 ### Feature Flags (conditional installation)
 
 - `with_android` - Android development environment (Android Studio, Temurin JDK)
@@ -175,14 +179,15 @@ Skills live in a tool-neutral location so removing either tool does not break th
 ### Pre-apply (`run_before_`)
 
 - **`packages/run_before_darwin_homebrew.sh.tmpl`** - Installs Homebrew packages
-  - Packages defined inline as Go template lists (no separate Brewfile)
+  - Packages defined inline as Go template lists, installed with `brew bundle` (no separate Brewfile)
   - Conditional packages based on feature flags
 
 ### Post-apply (`run_after_`)
 
 - **`packages/run_after_node.sh.tmpl`** - Installs Node.js LTS versions via nvm and the global packages of `dot_nvm/default-packages.tmpl`; `npm update -g` skips the held ones (`@dmc-ai/cli`, upgraded by hand)
 - **`packages/run_after_rust.sh.tmpl`** - Installs Rust toolchains and components
-- **`security/run_after_gpg_import.sh.tmpl`** - Imports GPG key from 1Password
+- **`security/run_after_gpg_import.sh.tmpl`** - Imports GPG key from 1Password (only when the key is missing)
+- **`system/darwin/run_after_autostart.sh.tmpl`** - Turns Docker Desktop autostart off, registers the Lasso and DMC.app login items (matched by path; only acts on what is missing)
 - **`system/darwin/run_after_remote_access.sh.tmpl`** - Headless hosts: SSH, Screen Sharing check (System Settings only); DMC host: Wi-Fi off when wired, FileVault off, automatic login (only acts on what is missing)
 - **`tools/run_after_claude_mcp.sh.tmpl`** - Claude Code MCP servers
 - **`tools/run_after_claude_plugins.sh.tmpl`** - Claude Code plugins
@@ -191,20 +196,18 @@ Skills live in a tool-neutral location so removing either tool does not break th
 - **`tools/run_after_orca_skills.sh.tmpl`** - `user_veberarnaud`: installs or updates the Orca `orchestration` and `orca-cli` skills (`orca skills install`), warns and skips without `orca`
 - **`tools/run_after_gws_auth.sh.tmpl`** - Google Workspace CLI auth
 - **`tools/run_after_ngrok_authtoken.sh.tmpl`** - Ngrok auth token from 1Password
+- **`tools/run_after_whisper_model.sh.tmpl`** - `user_emmett`: downloads the Whisper speech model when missing
 - **`verify/run_after_verify.sh.tmpl`** - Validates deployment (files exist, commands work, syntax valid)
 
 ### On-change (`run_onchange_`)
 
 - **`editors/run_onchange_after_vim_plugins.sh.tmpl`** - Installs vim-plug plugins, generates tmuxline
 - **`editors/run_onchange_after_tmux_plugins.sh.tmpl`** - Installs the TPM plugins of `~/.tmux.conf` and removes unlisted ones, again when `dot_tmux.conf` changes; warns and skips without tmux or tpm
-- **`system/darwin/run_onchange_after_apps.sh.tmpl`** - macOS app-level preferences
-- **`system/darwin/run_onchange_after_system_ui.sh.tmpl`** - macOS system & UI preferences
+- **`system/darwin/run_onchange_after_apps.sh.tmpl`** - macOS app-level preferences, then restarts `cfprefsd`, Dock and Finder
+- **`system/darwin/run_onchange_after_system_ui.sh.tmpl`** - macOS system & UI preferences, then restarts `cfprefsd`, SystemUIServer and ControlCenter
 - **`system/darwin/run_onchange_after_dmc_app.sh.tmpl`** - `user_veberarnaud` Apple Silicon Macs: installs or updates `/Applications/DMC.app` from the private `dmc-ai/dmc` release pinned in `.chezmoidata/dmc.toml` (`gh` download, SHA-256 check, swap by rename), writes `baseURL` from 1Password, never touches the Keychain; warns instead of failing without `gh` or `op`
-- **`system/darwin/run_onchange_after_restart.sh.tmpl`** - Restart affected macOS services
 - **`tools/run_onchange_after_dmc_agent.sh.tmpl`** - DMC host: loads the `pw.veber.dmc` launch agent (`dmcli start` from `~/.local/share/dmc`), again when its plist changes
-- **`tools/run_onchange_after_dmc_backup_agent.sh.tmpl`** - DMC host: loads the `pw.veber.dmc-backup` launch agent (daily `~/.local/bin/dmc-backup` at 03:30, 7 gzipped `sqlite3 .backup` copies in `~/.local/share/dmc/backups`); separate so reloading it never restarts DMC
-- **`tools/run_onchange_after_dmc_logrotate_agent.sh.tmpl`** - DMC host: loads the `pw.veber.dmc-logrotate` launch agent (daily `~/.local/bin/dmc-logrotate`, copy then truncate of `dmc.log`); separate so reloading it never restarts DMC
-- **`tools/run_onchange_after_whisper_model.sh.tmpl`** - Download Whisper speech model
+- **`tools/run_onchange_after_dmc_maintenance_agents.sh.tmpl`** - DMC host: loads the `pw.veber.dmc-backup` (daily `~/.local/bin/dmc-backup` at 03:30, 7 gzipped `sqlite3 .backup` copies in `~/.local/share/dmc/backups`) and `pw.veber.dmc-logrotate` (daily `~/.local/bin/dmc-logrotate`, copy then truncate of `dmc.log`) launch agents, again when either plist changes; separate from the DMC agent so reloading them never restarts DMC
 
 ## Common Commands
 
