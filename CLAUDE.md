@@ -15,7 +15,7 @@ dotfiles/
 ├── .github/workflows/        # CI validation (templates per profile, shellcheck, linting, DMC.app tests)
 ├── lefthook.yml              # Local quality gates, same checks as CI (tests/lint.sh)
 ├── docs/dmc-host.md          # DMC host operations (instance, launch agents, upgrade, migration, menu bar app)
-├── tests/lint.sh             # Checks shared by CI and lefthook (mock data of each profile)
+├── tests/lint.sh             # Checks shared by CI and lefthook (profiles rendered from .chezmoi.toml.tmpl per real hostname)
 ├── tests/dmc-app.sh          # Offline tests of the DMC.app install (stubbed gh/op/osascript, temp /Applications)
 ├── .agents/skills/           # Project skills (source, shared by Claude Code and Codex)
 │   └── brew-add/             # /brew-add skill
@@ -269,7 +269,7 @@ Managed via `.chezmoiexternal.toml` with 720h (30 day) refresh for non-pinned:
 
 `.github/workflows/lint.yml` runs on pushes to `main` and on pull requests; every check goes through `tests/lint.sh`, which `lefthook.yml` runs too:
 
-- Profile matrix (`veberarnaud`, `emmett`, `dmc`, mock data in `tests/lint.sh`): renders every template (`chezmoi diff`), shellcheck on every sh/bash file (rendered script templates, bash `modify_*`, `dot_local/bin`, `dot_claude/scripts`, `tests/*.sh`), `zsh -n` on the zsh files (`dot_z*`, `.zprofile.d`, `.zshenv.d`, `dot_aliases`), vint on the rendered vimrc
+- Profile matrix (`veberarnaud`, `emmett`, `dmc`: `home/.chezmoi.toml.tmpl` rendered with `execute-template --init` for the real hostname of each machine, macOS arm64, and used as the config): renders every template (`chezmoi diff`), shellcheck on every sh/bash file (rendered script templates, bash `modify_*`, `dot_local/bin`, `dot_claude/scripts`, `tests/*.sh`), `zsh -n` on the zsh files (`dot_z*`, `.zprofile.d`, `.zshenv.d`, `dot_aliases`), vint on the rendered vimrc
 - TOML (taplo) and YAML (yamllint, relaxed) on the whole repository
 - macOS job: `tests/dmc-app.sh`
 

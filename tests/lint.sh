@@ -9,12 +9,15 @@
 #   toml      [file...]          taplo lint
 #   yaml      [file...]          yamllint (relaxed)
 #
-# A profile is veberarnaud, emmett, dmc or all. Without files, a check runs
-# on every file of the repository. chezmoi always renders from the source of
-# the repository this script lives in (a worktree included), with mock data
-# and a throwaway config, state and destination: the user's chezmoi config
-# and state are never read. CI=1 makes .chezmoiignore skip the files rendered
-# from 1Password.
+# A profile is veberarnaud, emmett, dmc or all: the data of a profile is
+# home/.chezmoi.toml.tmpl rendered for the real hostname of that machine
+# (macOS, Apple Silicon), so a syntax error in it fails every check and the
+# flags always match the real hosts. Without files, a check runs on every
+# file of the repository. chezmoi always renders from the source of the
+# repository this script lives in (a worktree included), with a throwaway
+# config, state and destination: the user's chezmoi config and state are
+# never read. CI=1 makes .chezmoiignore skip the files rendered from
+# 1Password, and an op stub fails any 1Password call left.
 
 set -euo pipefail
 
@@ -22,79 +25,62 @@ ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 SOURCE="${ROOT}/home"
 PROFILES=(veberarnaud emmett dmc)
 
-# Mock data: the veberarnaud profile, which the other profiles override.
-BASE_DATA='[data]
-  is_mac = true
-  is_linux = false
-  is_windows = false
-  is_unix = true
-  is_apple_silicon = true
-  user_dmc = false
-  user_emmett = false
-  user_veberarnaud = true
-  project_personal = true
-  project_dmc = false
-  project_emmett = false
-  project_vbr_tech = false
-  project_eurosport = false
-  project_mega_lap = false
-  has_elgato = false
-  has_insta360 = false
-  has_scanner = false
-  has_ssh_key = false
-  with_android = true
-  with_aws = true
-  with_consul = false
-  with_docker = true
-  with_javascript = true
-  with_nomad = false
-  with_packer = false
-  with_terraform = true
-  with_rust = true
-  with_swift = true'
-
-# Overrides of each profile, after the hosts of home/.chezmoi.toml.tmpl.
-profile_data() {
+# Hostname of the machine each profile stands for (home/.chezmoi.toml.tmpl)
+profile_hostname() {
     case "$1" in
-        veberarnaud) echo '{}' ;;
-        emmett) echo '{"user_veberarnaud":false,"user_emmett":true,"has_ssh_key":true,"project_personal":false,"project_dmc":true,"project_emmett":true,"project_eurosport":true,"project_mega_lap":true}' ;;
-        dmc) echo '{"user_veberarnaud":false,"user_dmc":true,"has_ssh_key":true,"project_dmc":true,"project_emmett":true,"project_eurosport":true,"project_mega_lap":true,"project_vbr_tech":true,"with_consul":true,"with_nomad":true,"with_packer":true}' ;;
-        *)
-            echo "Unknown profile: $1 (expected ${PROFILES[*]} or all)" >&2
-            return 1
-            ;;
+        veberarnaud) echo VEBERArnaud-MacBookPro2023 ;;
+        emmett) echo VEBERArnaud-MacMini2023 ;;
+        dmc) echo VEBERArnaud-MacMini2026 ;;
+        *) return 1 ;;
     esac
+}
+
+profile_machine() {
+    printf '{"chezmoi":{"hostname":"%s","os":"darwin","arch":"arm64"}}' "$(profile_hostname "$1")"
 }
 
 WORK="$(mktemp -d)"
 trap 'rm -rf "${WORK}"' EXIT
-printf '%s\n' "${BASE_DATA}" '[warnings]' '  configFileTemplateHasChanged = false' > "${WORK}/chezmoi.toml"
 # Any 1Password call left after .chezmoiignore fails at once instead of
 # prompting for a sign-in
 mkdir -p "${WORK}/bin"
 printf '%s\n' '#!/bin/sh' 'echo "op is disabled in tests/lint.sh: ignore this file in CI (.chezmoiignore)" >&2' 'exit 1' > "${WORK}/bin/op"
 chmod +x "${WORK}/bin/op"
+: > "${WORK}/empty.toml"
 
-# chezmoi on this repository's source with the mock data of a profile.
+# The config of a profile: home/.chezmoi.toml.tmpl rendered as chezmoi init
+# would on that machine.
+render_config() {
+    local profile="$1" config="${WORK}/chezmoi-$1.toml"
+    echo "Rendering home/.chezmoi.toml.tmpl (${profile})"
+    CI=1 PATH="${WORK}/bin:${PATH}" chezmoi \
+        --config "${WORK}/empty.toml" \
+        --source "${SOURCE}" \
+        --override-data "$(profile_machine "${profile}")" \
+        execute-template --init < "${SOURCE}/.chezmoi.toml.tmpl" > "${config}"
+    printf '%s\n' '[warnings]' '  configFileTemplateHasChanged = false' >> "${config}"
+}
+
+# chezmoi on this repository's source with the config of a profile.
 chezmoi_ci() {
     local profile="$1"
     shift
     CI=1 PATH="${WORK}/bin:${PATH}" chezmoi \
-        --config "${WORK}/chezmoi.toml" \
+        --config "${WORK}/chezmoi-${profile}.toml" \
         --source "${SOURCE}" \
         --destination "${WORK}/home-${profile}" \
         --persistent-state "${WORK}/state-${profile}.boltdb" \
         --cache "${WORK}/cache" \
         --no-pager \
-        --override-data "$(profile_data "${profile}")" \
+        --override-data "$(profile_machine "${profile}")" \
         "$@"
 }
 
+# Profile names are validated by main before any expansion
 expand_profiles() {
     if [[ "$1" == all ]]; then
         printf '%s\n' "${PROFILES[@]}"
     else
-        profile_data "$1" > /dev/null
         printf '%s\n' "$1"
     fi
 }
@@ -204,19 +190,33 @@ check_yaml() {
     (cd "${ROOT}" && yamllint -d relaxed "$@")
 }
 
+usage() {
+    sed -n '5,11p' "${BASH_SOURCE[0]}" >&2
+    return 1
+}
+
 main() {
-    local check="${1:-}"
+    local check="${1:-}" profile
     [[ $# -gt 0 ]] && shift
     case "${check}" in
-        templates) check_templates "${1:?profile required}" ;;
-        shell) check_shell "${1:?profile required}" "${@:2}" ;;
-        vim) check_vim "${1:?profile required}" ;;
+        templates|shell|vim)
+            if [[ "${1:-}" != all ]] && ! profile_hostname "${1:-}" > /dev/null; then
+                echo "Unknown profile: '${1:-}' (expected ${PROFILES[*]} or all)" >&2
+                return 1
+            fi
+            for profile in $(expand_profiles "$1"); do
+                render_config "${profile}"
+            done
+            ;;
+        toml|yaml) ;;
+        *) usage ;;
+    esac
+    case "${check}" in
+        templates) check_templates "$1" ;;
+        shell) check_shell "$1" "${@:2}" ;;
+        vim) check_vim "$1" ;;
         toml) check_toml "$@" ;;
         yaml) check_yaml "$@" ;;
-        *)
-            sed -n '5,11p' "${BASH_SOURCE[0]}" >&2
-            return 1
-            ;;
     esac
 }
 
