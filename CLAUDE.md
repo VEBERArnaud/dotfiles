@@ -146,6 +146,7 @@ Global user config deployed to `~/.claude/`:
 - **scripts/statusline.sh** - Status line (`statusLine` in settings): model, repo or worktree and branch, context used, session cost, 5-hour and 7-day rate limits, colour-coded
 - **rules/** - Modular instructions for git, shell, and security conventions
 - **skills/** - Symlinks to the shared skills in `~/.agents/skills/` (`/changelog`, `/claude-md`, `/commit-conventional`, `/lefthook`, `/review`)
+- **Orca skills** - `user_veberarnaud` only: `orchestration` and `orca-cli` are not vendored, they follow the installed Orca. `run_after_orca_skills.sh.tmpl` runs `orca skills install` on every apply (installs them, or updates them to the version Orca ships), which writes `~/.agents/skills/<name>` and links `~/.claude/skills/<name>`. chezmoi leaves these unmanaged folders alone (no `exact_` directory above them)
 
 MCP servers configured via `run_after_claude_mcp.sh.tmpl`:
 - **chrome-devtools** - Browser automation
@@ -163,7 +164,7 @@ Global config deployed to `~/.codex/`, aligned with Claude Code:
 
 - **AGENTS.md.tmpl** - Same preferences as `~/.claude/CLAUDE.md` (shared `preferences.md.tmpl`)
 - **modify_private_config.toml.tmpl** - Enforces model (`gpt-6.2-astra`), reasoning effort (`high`), auto-compact threshold (`model_auto_compact_token_limit = 400000`, same as Claude Code, with `model_context_window = 872000`, the model's max, since the 272000 default would overflow first), approval and sandbox keys in `config.toml`, plus the `dmc` MCP server section (`url` from 1Password, `http_headers_helper` pointing at `~/.local/bin/dmc-mcp-headers`, absent in CI) since `codex mcp add` cannot declare a headers helper; app-owned sections pass through untouched
-- **skills/** - Symlinks to the shared skills in `~/.agents/skills/`
+- **skills/** - Symlinks to the shared skills in `~/.agents/skills/`, plus `orchestration` and `orca-cli` for `user_veberarnaud` (installed by Orca, see above; `--agent codex` writes only the shared folder, so the `~/.codex/skills/` links come from chezmoi)
 - The other MCP servers and the plugins via `run_after_codex_mcp.sh.tmpl` and `run_after_codex_plugins.sh.tmpl` (Codex reads Claude-format marketplaces; LSP plugins are Claude-only)
 
 Skills live in a tool-neutral location so removing either tool does not break the other: global skills in `home/dot_agents/skills/` (deployed to `~/.agents/skills/`), project skills in `.agents/skills/`. Both `.claude/skills/` and `~/.codex/skills/` are symlinks to them.
@@ -186,6 +187,7 @@ Skills live in a tool-neutral location so removing either tool does not break th
 - **`tools/run_after_claude_plugins.sh.tmpl`** - Claude Code plugins
 - **`tools/run_after_codex_mcp.sh.tmpl`** - Codex CLI MCP servers (same as Claude Code)
 - **`tools/run_after_codex_plugins.sh.tmpl`** - Codex CLI plugins (same marketplaces as Claude Code)
+- **`tools/run_after_orca_skills.sh.tmpl`** - `user_veberarnaud`: installs or updates the Orca `orchestration` and `orca-cli` skills (`orca skills install`), warns and skips without `orca`
 - **`tools/run_after_gws_auth.sh.tmpl`** - Google Workspace CLI auth
 - **`tools/run_after_ngrok_authtoken.sh.tmpl`** - Ngrok auth token from 1Password
 - **`verify/run_after_verify.sh.tmpl`** - Validates deployment (files exist, commands work, syntax valid)

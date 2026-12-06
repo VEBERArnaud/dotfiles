@@ -74,5 +74,7 @@ Library/LaunchAgents/pw.veber.dmc-logrotate.plist
 {{- if not .user_veberarnaud }}
 .claude/keybindings.json
 .claude/themes
+.codex/skills/orca-cli
+.codex/skills/orchestration
 Library/Application Support/com.pais.handy
 {{- end }}
