@@ -82,7 +82,11 @@ configure_server() {
             return 0
         fi
         log_info "  MCP server ${name} changed, replacing it..."
-        claude mcp remove --scope user "${name}" &>/dev/null || true
+        if ! claude mcp remove --scope user "${name}" &>/dev/null; then
+            log_error "  Failed to remove the previous definition of ${name}"
+            failures=$((failures + 1))
+            return 0
+        fi
     else
         log_info "  Adding MCP server: ${name}..."
     fi
@@ -92,12 +96,10 @@ configure_server() {
         return 0
     fi
     failures=$((failures + 1))
-    if [[ -z "${current}" ]]; then
-        log_error "  Failed to configure ${name}"
-    elif claude mcp add-json "${name}" --scope user "${current}" &>/dev/null; then
-        log_error "  Failed to configure ${name}, previous definition restored"
+    if [[ -n "${current}" ]]; then
+        log_error "  Failed to configure ${name}: its previous definition was removed, it is no longer configured"
     else
-        log_error "  Failed to configure ${name}, it is no longer configured"
+        log_error "  Failed to configure ${name}"
     fi
 }
 

@@ -31,37 +31,41 @@ configured_server() {
 # Failed operations: the script exits non-zero at the end when any failed
 failures=0
 
-mcp_exists() {
-    codex mcp get "${1}" &>/dev/null
+# True when a server is configured with every key of a transport
+mcp_matches() {
+    codex mcp get "${1}" --json 2>/dev/null \
+        | jq -e --argjson want "${2}" '.transport as $have | $want | to_entries | all(.value == $have[.key])' &>/dev/null
 }
 
 # Add a streamable HTTP MCP server.
 # `codex mcp add --url` writes the config, then blocks in an interactive OAuth
 # flow waiting for a browser callback. Run it in the background, wait for the
-# config entry, then stop it. Login is done later with `codex mcp login <name>`.
+# wanted entry, then stop it. Login is done later with `codex mcp login <name>`.
 mcp_add_http() {
     local name="$1"
-    local url="$2"
+    local transport="$2"
     local pid
-    codex mcp add "${name}" --url "${url}" &>/dev/null &
+    codex mcp add "${name}" --url "$(jq -r '.url' <<<"${transport}")" &>/dev/null &
     pid=$!
     for _ in {1..20}; do
-        if mcp_exists "${name}"; then
+        if mcp_matches "${name}" "${transport}"; then
             break
         fi
         sleep 0.5
     done
     kill "${pid}" &>/dev/null || true
     wait "${pid}" &>/dev/null || true
-    mcp_exists "${name}"
+    mcp_matches "${name}" "${transport}"
 }
 
-# Add a server, or replace it when its definition changed
+# Add a server, or replace it when its definition changed: `codex mcp add`
+# overwrites an existing entry, so nothing is removed first. Success means
+# the configured transport is the wanted one.
 # Usage: configure_server <name> <transport json>
 configure_server() {
     local name="${1}"
     local transport="${2}"
-    local current command url ok
+    local current command
     local args=()
 
     command=$(jq -r '.command // empty' <<<"${transport}")
@@ -79,7 +83,6 @@ configure_server() {
             return 0
         fi
         log_info "  MCP server ${name} changed, replacing it..."
-        codex mcp remove "${name}" &>/dev/null || true
     else
         log_info "  Adding MCP server: ${name}..."
     fi
@@ -88,18 +91,13 @@ configure_server() {
         while IFS= read -r arg; do
             args+=("${arg}")
         done < <(jq -r '.args[]' <<<"${transport}")
-        codex mcp add "${name}" -- "${command}" ${args[@]+"${args[@]}"} &>/dev/null && ok=yes || ok=""
+        codex mcp add "${name}" -- "${command}" ${args[@]+"${args[@]}"} &>/dev/null || true
     else
-        url=$(jq -r '.url' <<<"${transport}")
-        mcp_add_http "${name}" "${url}" && ok=yes || ok=""
+        mcp_add_http "${name}" "${transport}" || true
     fi
 
-    if [[ -n "${ok}" ]]; then
+    if mcp_matches "${name}" "${transport}"; then
         log_success "  ${name} configured"
-    elif [[ -n "${current}" ]]; then
-        # The previous definition was removed above
-        log_error "  Failed to configure ${name}, it is no longer configured"
-        failures=$((failures + 1))
     else
         log_error "  Failed to configure ${name}"
         failures=$((failures + 1))
