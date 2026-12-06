@@ -2,6 +2,23 @@
 
 The shell environment is split into two drop-in directories sourced automatically by zsh. This avoids a monolithic `.zprofile` or `.zshenv` and makes it easy to add, remove, or conditionally include configuration.
 
+## Components
+
+### Shell Environment
+
+- **zsh** with Prezto framework
+- **Starship** prompt (modern, fast, cross-shell)
+- **zoxide** for smart directory jumping (replaces z)
+- **direnv** for per-directory environment variables
+- **fzf** with ripgrep integration for fuzzy finding
+
+### Terminal & Editor
+
+- **Ghostty** terminal emulator (fast, modern)
+- **vim** with vim-plug and 30+ plugins
+- **tmux** with TPM (Tmux Plugin Manager)
+- **delta** for enhanced git diffs
+
 ## Architecture
 
 ### `~/.zprofile.d/` — Login Shell

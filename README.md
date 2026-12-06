@@ -180,6 +180,7 @@ Several configuration files support local overrides that are not tracked in git:
 | File            | Local Override        | Purpose                       |
 | --------------- | --------------------- | ----------------------------- |
 | `~/.zshrc`      | `~/.zshrc.local`      | Machine-specific shell config |
+| `~/.zshenv`     | `~/.zshenv.local`     | Environment variables         |
 | `~/.gitconfig`  | `~/.gitconfig.local`  | Machine-specific git config   |
 | `~/.aliases`    | `~/.aliases.local`    | Machine-specific aliases      |
 | `~/.ssh/config` | `~/.ssh/config.local` | Private SSH hosts             |

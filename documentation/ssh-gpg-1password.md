@@ -2,6 +2,14 @@
 
 SSH keys and GPG keys are managed through 1Password, avoiding manual key distribution across machines.
 
+## Overview
+
+- SSH keys managed via **1Password** (Ed25519)
+- GPG key auto-imported from 1Password
+- Global SSH config with connection pooling
+- Support for local overrides (`~/.ssh/config.local`)
+- Headless hosts (`user_dmc`, `user_emmett`): `~/.ssh/authorized_keys` generated from the human machines' public keys in 1Password (`dot_ssh/private_authorized_keys.tmpl`); the whole file is managed, hand-added keys are removed
+
 ## SSH Configuration
 
 The SSH config is deployed from `home/dot_ssh/config.tmpl` to `~/.ssh/config`.
