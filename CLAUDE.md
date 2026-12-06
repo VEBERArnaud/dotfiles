@@ -26,7 +26,7 @@ dotfiles/
     ├── .chezmoiexternal.toml         # External dependencies (zprezto, tpm, vim-plug)
     ├── .chezmoidata/                 # Pinned data (dmc.toml: DMC.app version and sha256)
     ├── .chezmoiscripts/              # Automation scripts
-    │   ├── editors/                  # Editor setup (vim)
+    │   ├── editors/                  # Editor setup (vim, tmux plugins)
     │   ├── packages/                 # Package installation (brew, node, rust)
     │   ├── security/                 # GPG key import
     │   ├── system/darwin/            # macOS-specific scripts
@@ -195,6 +195,7 @@ Skills live in a tool-neutral location so removing either tool does not break th
 ### On-change (`run_onchange_`)
 
 - **`editors/run_onchange_after_vim_plugins.sh.tmpl`** - Installs vim-plug plugins, generates tmuxline
+- **`editors/run_onchange_after_tmux_plugins.sh.tmpl`** - Installs the TPM plugins of `~/.tmux.conf` and removes unlisted ones, again when `dot_tmux.conf` changes; warns and skips without tmux or tpm
 - **`system/darwin/run_onchange_after_apps.sh.tmpl`** - macOS app-level preferences
 - **`system/darwin/run_onchange_after_system_ui.sh.tmpl`** - macOS system & UI preferences
 - **`system/darwin/run_onchange_after_dmc_app.sh.tmpl`** - `user_veberarnaud` Apple Silicon Macs: installs or updates `/Applications/DMC.app` from the private `dmc-ai/dmc` release pinned in `.chezmoidata/dmc.toml` (`gh` download, SHA-256 check, swap by rename), writes `baseURL` from 1Password, never touches the Keychain; warns instead of failing without `gh` or `op`

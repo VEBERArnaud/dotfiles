@@ -1,0 +1,30 @@
+#!/usr/bin/env bash
+# tmux.conf hash: {{ include "dot_tmux.conf" | sha256sum }}
+
+set -euo pipefail
+
+# Include common functions
+{{ template "common.tmpl" . }}
+
+# Install the plugins listed in ~/.tmux.conf (@plugin) and remove the ones no
+# longer listed. tpm is cloned by .chezmoiexternal.toml; tmux does not need to
+# be running.
+tpm_bin="${HOME}/.tmux/plugins/tpm/bin"
+
+if ! check_command tmux; then
+    log_warn "tmux not found. Skipping tmux plugins installation."
+    exit 0
+fi
+
+if [[ ! -x "${tpm_bin}/install_plugins" ]]; then
+    log_warn "tpm not found in ${tpm_bin}. Skipping tmux plugins installation."
+    exit 0
+fi
+
+log_info "Installing tmux plugins..."
+"${tpm_bin}/install_plugins"
+
+log_info "Removing unlisted tmux plugins..."
+"${tpm_bin}/clean_plugins"
+
+log_success "tmux plugins up to date"
