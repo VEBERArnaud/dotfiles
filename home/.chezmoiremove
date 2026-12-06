@@ -6,3 +6,13 @@
 .zshenv.d/eurosport-jira.sh
 .zshenv.d/things3.sh
 
+# Drop-ins removed or moved to ~/.zshrc
+.zprofile.d/03-history.sh
+.zprofile.d/30-mysql.sh
+.zprofile.d/40-direnv.sh
+.zprofile.d/42-zoxide.sh
+
+# sshrc and install.d scripts
+.install.d
+.sshrc
+.sshrc.d

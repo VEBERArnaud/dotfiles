@@ -19,17 +19,20 @@ Files are sourced in alphabetical order via `*.sh(N)` glob. Use numeric prefixes
 
 | Range   | Category           | Examples                          |
 |---------|--------------------|-----------------------------------|
-| `00-09` | Base environment   | locale, editor, path, history, pager, terminal |
+| `00-09` | Base environment   | locale, editor, path, pager, terminal |
 | `10-19` | Package managers   | homebrew                          |
-| `20-29` | Languages/runtimes | javascript, rust, android |
-| `30-39` | Databases/services | mysql                             |
-| `40-49` | Shell tools        | direnv, fzf, zoxide              |
+| `20-29` | Languages/runtimes | dotenv, javascript, rust, docker, android |
+| `30-39` | Databases/services | (none)                            |
+| `40-49` | Shell tools        | fzf, CLI tokens                   |
 | `50-79` | (reserved)         |                                   |
 | `80-89` | Cleanup/system     | tmpdir                            |
 | `90-99` | Local overrides    | source ~/.zshenv.local            |
 
 - Static files: `NN-name.sh`
 - Templated files: `NN-name.sh.tmpl` (chezmoi renders, guards produce empty file if condition is false)
+- Files holding a token: `private_` prefix (mode 600)
+- Hooks and shell functions (direnv, zoxide, nvm `chpwd`) go in `dot_zshrc.tmpl`: nested non-login shells do not read `zprofile.d`
+- Renamed or removed drop-in: add the old target path to `home/.chezmoiremove`
 
 ## Template variables
 
