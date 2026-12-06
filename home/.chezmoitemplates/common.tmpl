@@ -50,11 +50,49 @@ brew_shellenv() {
     local brew
     for brew in /opt/homebrew/bin/brew /usr/local/bin/brew; do
         if [[ -x "${brew}" ]]; then
-            eval "$("${brew}" shellenv)"
+            eval "$("${brew}" shellenv)" || return 1
+            # shellenv prints nothing when brew is already first in PATH
+            if [[ -z "${HOMEBREW_PREFIX:-}" ]]; then
+                HOMEBREW_PREFIX="$("${brew}" --prefix)" || return 1
+                export HOMEBREW_PREFIX
+            fi
             return 0
         fi
     done
     return 1
+}
+
+# Load a user launch agent from ~/Library/LaunchAgents/<label>.plist, without
+# restarting it when nothing changed: bootstrap when it is not loaded, reload
+# only when the plist differs from the one recorded at the last load. A loaded
+# agent with no record (loaded before this helper existed) is adopted as is.
+# Usage: load_launch_agent <label>
+load_launch_agent() {
+    local label="$1"
+    local plist="${HOME}/Library/LaunchAgents/${label}.plist"
+    local state_dir="${HOME}/.local/state/launch-agents"
+    local state="${state_dir}/${label}.sha256"
+    local domain current recorded=""
+    domain="gui/$(id -u)"
+    current="$(shasum -a 256 "${plist}" | awk '{print $1}')" || return 1
+    [[ -f "${state}" ]] && recorded="$(cat "${state}")"
+    mkdir -p "${state_dir}"
+
+    if ! launchctl print "${domain}/${label}" &>/dev/null; then
+        log_info "Loading the ${label} launch agent..."
+        retry launchctl bootstrap "${domain}" "${plist}" || return 1
+        log_success "${label} launch agent loaded"
+    elif [[ -z "${recorded}" ]]; then
+        log_info "${label} already loaded, recording its plist (not restarted)"
+    elif [[ "${recorded}" != "${current}" ]]; then
+        log_info "Reloading the ${label} launch agent (plist changed)..."
+        launchctl bootout "${domain}/${label}" 2>/dev/null || true
+        retry launchctl bootstrap "${domain}" "${plist}" || return 1
+        log_success "${label} launch agent reloaded"
+    else
+        log_info "${label} launch agent up to date"
+    fi
+    printf '%s\n' "${current}" > "${state}"
 }
 
 # Retry function for network-dependent operations

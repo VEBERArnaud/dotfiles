@@ -10,7 +10,7 @@ The unattended boot it relies on (automatic restart, no sleep, automatic login, 
 |---|---|---|
 | Instance (`.env`, `data/data.db`) | `~/.local/share/dmc/` | by hand (state and the auth secret, never in the repository); a copy of `.env` in 1Password, `op://Personal/DMC/Instance/env` |
 | CLI `@dmc-ai/cli` | global npm package of the default nvm Node | `dot_nvm/default-packages.tmpl`, held back from `npm update -g` |
-| Server: `dmcli start` | launch agent `pw.veber.dmc`, user session | `private_Library/private_LaunchAgents/pw.veber.dmc.plist.tmpl`, loaded by `run_onchange_after_dmc_agent` |
+| Server: `dmcli start` | launch agent `pw.veber.dmc`, user session | `private_Library/private_LaunchAgents/pw.veber.dmc.plist.tmpl`, loaded by `run_onchange_after_dmc_agent`, which restarts DMC only when the deployed plist differs from the one last loaded (hash in `~/.local/state/launch-agents/`) |
 | Logs | `~/.local/share/dmc/logs/dmc.log` | written by launchd (`StandardOutPath`) |
 | Log rotation | daily at 04:00, 14 archives `dmc.log.N.gz` | launch agent `pw.veber.dmc-logrotate` running `~/.local/bin/dmc-logrotate`, loaded by `run_onchange_after_dmc_maintenance_agents` (never restarts DMC) |
 | Database backups | daily at 03:30, 7 copies `~/.local/share/dmc/backups/data-<date>.db.gz` | launch agent `pw.veber.dmc-backup` running `~/.local/bin/dmc-backup`, loaded by `run_onchange_after_dmc_maintenance_agents` (never restarts DMC) |
@@ -123,7 +123,7 @@ The macOS menu bar app (`DMC.app`, bundle id `ai.dmc.menubar`) is installed and 
 
 ### What the script does
 
-- Writes the instance URL (`defaults write ai.dmc.menubar baseURL`), read from `op://Personal/DMC/website` at run time, never stored in the repository. Without `op`, or when it is not signed in, the step is skipped with a warning. This runs on every apply and re-asserts the pinned URL: see the note below
+- Writes the instance URL (`defaults write ai.dmc.menubar baseURL`), read from `op://Personal/DMC/website` at run time, never stored in the repository. Without `op`, or when it is not signed in, the step is skipped with a warning. This runs whenever the script runs (until the pinned version is installed, then after a version bump or any change to the script) and re-asserts the 1Password URL: see the note below
 - Exits if `/Applications/DMC.app` is already at the pinned version
 - Without `gh`, or with `gh` not authenticated, prints a warning (run `gh auth login`, then `chezmoi apply`) and exits 0: it never fails `chezmoi apply`
 - If a previous run was interrupted between staging and swapping the app, leaving only `/Applications/.DMC.app.old` and no `DMC.app`, restores it first so a failure can never leave the host without an app
@@ -139,7 +139,7 @@ The macOS menu bar app (`DMC.app`, bundle id `ai.dmc.menubar`) is installed and 
 3. Open the app, Settings, paste the API key (scope `operate`) once. It is kept in the Keychain and survives updates
 4. Click **Always Allow** when macOS asks for Keychain access
 
-Note: the script re-asserts `baseURL` from 1Password on every apply, so pointing the app at a different instance by hand (for a test, for example) is reverted on the next `chezmoi apply`.
+Note: the script re-asserts `baseURL` from 1Password each time it runs, so pointing the app at a different instance by hand (for a test, for example) is reverted the next time the script runs (`chezmoi apply` after a version bump or a change to the script), not on every apply.
 
 ### Migrating from a manual install
 
