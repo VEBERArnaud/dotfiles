@@ -15,6 +15,9 @@
 - Subject: imperative, lowercase, no trailing period, max 72 characters
 - GPG signed commits
 - Never force push on main/master
+{{- if .user_veberarnaud }}
+- In a repository Orca manages, the main checkout stays on its default branch: to change files, work in a worktree named after its branch. Claude Code: `EnterWorktree` with name `feature/<topic>` or `fix/<topic>`. Codex: `orca worktree create --name feature-<topic> --branch feature/<topic> --no-parent --json`, then work in the returned path
+{{- end }}
 
 ## Security
 - Never hardcode secrets, tokens, API keys
