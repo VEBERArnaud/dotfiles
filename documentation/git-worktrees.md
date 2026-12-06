@@ -21,14 +21,14 @@ Branch names with slashes are converted to dashes: `feature/auth` -> `feature-au
 
 | Command                      | Description                                             |
 | ---------------------------- | ------------------------------------------------------- |
-| `wt <branch>`                | Create/open worktree in sesh (creates branch if needed) |
+| `wt <branch>`                | Create/open worktree (`wt-create`), cd into it and open it in sesh (creates branch if needed) |
 | `wt --no-create <branch>`    | Open worktree only if branch exists (error otherwise)   |
 | `wt --no-switch <branch>`    | Create worktree without switching session               |
 | `wt --no-install <branch>`   | Create worktree without auto-installing deps            |
 | `wt --no-envrc <branch>`     | Create worktree without auto-creating .envrc            |
 | `wt --no-submodules <branch>` | Create worktree with empty submodule directories       |
-| `wtd <branch>`               | Delete worktree, tmux session, and local branch (refuses uncommitted changes) |
-| `wtd -f <branch>`            | Force delete worktree and branch, even with changes     |
+| `wtd <branch>`               | Delete worktree (`wt-remove`), tmux session, and local branch if merged (refuses uncommitted changes) |
+| `wtd -f <branch>`            | Force delete worktree even with changes (branch still deleted only if merged) |
 | `wtd --keep-branch <branch>` | Delete worktree but keep local branch                   |
 | `git wl`                     | Native git worktree list                                |
 | `Ctrl-a W`                   | Tmux worktree picker (fzf)                              |
@@ -148,17 +148,14 @@ Configuration is in `~/.config/sesh/sesh.toml` (minimal by design — zoxide han
 
 When creating a new worktree, dependencies are automatically installed in the new sesh session:
 
-1. `wt` creates the worktree and a `.wt-new` marker file
+1. `wt` (or the `Ctrl-a W` picker) creates the worktree with `wt-create` and, when it is new, a `.wt-new` marker file
 2. `sesh connect` opens a new tmux session
-3. The shell starts and the `chpwd` hook triggers `load-nvmrc` (defined in `~/.zprofile.d/21-javascript.sh`), which:
-   - Detects `.nvmrc` in the worktree directory
-   - Runs `nvm use` to activate the correct Node.js version
-   - Falls back to `nvm use default` if the specified version is not installed
-4. The `.wt-new` marker is detected, and dependencies are installed based on the lockfile:
+3. The shell starts and `load-nvmrc` (defined in `~/.zshrc`) activates the Node version of `.nvmrc`, falling back to `nvm use default` if that version is not installed
+4. `~/.aliases` detects the `.wt-new` marker, removes it and runs `wt-setup --no-submodules --no-envrc`, which installs dependencies based on the lockfile:
    - `package-lock.json` → `npm install`
    - `yarn.lock` → `yarn install`
    - `pnpm-lock.yaml` → `pnpm install`
-   - `bun.lockb` → `bun install`
+   - `bun.lockb` or `bun.lock` → `bun install`
 
 To skip auto-installation, use `wt --no-install <branch>`.
 
@@ -168,7 +165,7 @@ To skip auto-installation, use `wt --no-install <branch>`.
 
 When creating a new worktree, if the main repository has a `.envrc` file, a new `.envrc` is automatically created in the worktree that sources the main repo's environment:
 
-1. `wt` detects if `.envrc` exists in the main worktree
+1. `wt-create` (through `wt-setup`) detects if `.envrc` exists in the main worktree
 2. Creates a `.envrc` in the new worktree with `source_env_if_exists`
 3. Runs `direnv allow` automatically
 
@@ -300,13 +297,13 @@ Unlike the shell `wt` function, there is no tmux session and no dependency insta
 worktree path is returned via stdout for Claude Code to use as its working directory.
 
 On removal it calls `wt-remove --force "${worktree_path}"`, which force-deletes the worktree
-and the local branch. Errors are silently ignored to avoid blocking Claude Code cleanup.
+and deletes the local branch only if it is merged (`git branch -d`). Errors are silently ignored to avoid blocking Claude Code cleanup.
 
 ## Tips
 
 - **Tab completion**: `wt` and `wtd` support zsh tab completion for branch names
 - **Zoxide integration**: Worktree paths are added to zoxide for quick access with `z`
-- **Full cleanup**: `wtd` deletes the worktree, tmux session, and local branch (use `--keep-branch` to preserve the branch)
+- **Full cleanup**: `wtd` deletes the worktree, tmux session, and local branch when merged (use `--keep-branch` to preserve the branch; an unmerged branch is always kept, delete it with `git branch -D`)
 - **Branch naming**: Use `feature/`, `hotfix/`, `bugfix/` prefixes for clarity
 - **Main repo**: Keep `main` branch in the original repo, worktrees for feature branches
 - **Idempotent**: Running `wt <branch>` on an existing worktree simply opens it in sesh

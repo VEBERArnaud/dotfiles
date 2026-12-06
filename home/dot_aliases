@@ -19,15 +19,6 @@ alias glglm='git log --before=$(date "+%Y-%m-01") --after=$(date -d"1 month ago"
 alias glgcm='git log --before=$(date -d"+ 1 month" "+%Y-%m-01") --after=$(date "+%Y-%m-01") --author="$(git config user.name)" --reverse --pretty=format:"%cd - %h - %s" --date=short'
 alias glgt='git log --since="yesterday" --author="$(git config user.name)" --pretty=format:"%cd - %h - %s" --date=short --no-merges'
 
-# Some aliases to avoid making mistakes. Not in agent shells (Claude Code
-# exports CLAUDECODE=1): nobody answers the prompt there, and the command hangs.
-if [[ -z $CLAUDECODE ]]; then
-  alias rm='rm -i'
-  alias cp='cp -i'
-  alias mv='mv -i'
-  alias ln='ln -i'
-fi
-
 # shortcuts
 alias c='clear'
 alias x='exit'
@@ -49,32 +40,8 @@ alias nowdate='date +"%d-%m-%Y"'
 hash gtimeout &>/dev/null && alias timeout='gtimeout'
 
 # Override ls alias from common-aliases plugin
-alias ls='ls -G --color=auto'
+alias ls='ls --color=auto'
 alias ll='ls -lah'
-
-# Cuz IMADUMMY
-if which mysql &>/dev/null; then
-  alias mysql='mysql --i-am-a-dummy'
-
-  mysql_genocide() {
-    local sql='/tmp/kill.sql'
-    [[ -f "${sql}" ]] && rm -f "${sql}"
-
-    local user=$1
-    if [[ -z $user ]]; then
-      echo 'Please specify the user name as first argument'
-      exit 1
-    fi
-
-    local queries_to_kill="SELECT concat('KILL ',id,';')
-      FROM information_schema.processlist
-      WHERE user='${user}'
-      INTO OUTFILE '${sql}';
-    "
-
-    mysql -e "$queries_to_kill" && mysql -e "source ${sql};"
-  }
-fi
 
 # CAN I HAZ ?
 alias please='sudo'
@@ -97,7 +64,7 @@ function ssht() {
   ssh "$@" -t 'tmux ls && exec tmux a || exec tmux new || exec $SHELL -l'
 }
 
-which compdef &>/dev/null && compdef ssht=ssh && compdef sshrc=ssh
+which compdef &>/dev/null && compdef ssht=ssh
 
 # Reload the shell (i.e. invoke as a login shell)
 alias reload="exec $SHELL -l"
@@ -110,7 +77,7 @@ function massdnsserialupdate() {
 function tea() {
   local STEEP_TIME=${STEEP_TIME:=180}
 
-  [[ "$STEEP_TIME" != [0-9]* ]] && exit 1
+  [[ "$STEEP_TIME" != [0-9]* ]] && return 1
   sleep "$STEEP_TIME"
 
   terminal-notifier \
@@ -123,23 +90,7 @@ function tea() {
 # Git Worktree Functions
 # =============================================================================
 
-# Helper: Get worktree base directory (.wt)
-_wt_base_dir() {
-  local git_root
-  git_root=$(git rev-parse --show-toplevel 2>/dev/null) || return 1
-  if [[ "$git_root" == *".wt/"* ]]; then
-    echo "${git_root%.wt/*}.wt"
-  else
-    echo "${git_root}.wt"
-  fi
-}
-
-# Helper: Sanitize branch name (feature/foo -> feature-foo)
-_wt_sanitize_branch() {
-  echo "$1" | tr '/' '-'
-}
-
-# wt <branch> - Create/open worktree in sesh
+# wt <branch> - Create/open a worktree (wt-create) and cd into it
 # Usage: wt feature/login        (opens worktree, creates branch if needed)
 #        wt --no-create branch   (error if branch doesn't exist)
 #        wt --no-switch branch   (create only, stay in current session)
@@ -147,39 +98,30 @@ _wt_sanitize_branch() {
 #        wt --no-envrc branch    (create without .envrc)
 #        wt --no-submodules branch  (leave submodule directories empty)
 wt() {
-  local no_create=false no_switch=false no_install=false no_envrc=false no_submodules=false branch=""
+  local no_switch=false no_install=false branch=""
+  local args=()
   while [[ $# -gt 0 ]]; do
     case "$1" in
-      --no-create) no_create=true; shift ;;
+      --no-create|--no-envrc|--no-submodules) args+=("$1"); shift ;;
       --no-switch) no_switch=true; shift ;;
       --no-install) no_install=true; shift ;;
-      --no-envrc) no_envrc=true; shift ;;
-      --no-submodules) no_submodules=true; shift ;;
       *) branch="$1"; shift ;;
     esac
   done
 
   [[ -z "$branch" ]] && { echo "Usage: wt [--no-create] [--no-switch] [--no-install] [--no-envrc] [--no-submodules] <branch>"; return 1; }
 
-  local wt_base wt_dir created=false
-  wt_base=$(_wt_base_dir) || { echo "Not in a git repo"; return 1; }
-  wt_dir="${wt_base}/$(_wt_sanitize_branch "$branch")"
-  [[ ! -d "$wt_dir" ]] && created=true
-
-  # Core creation (delegated to standalone script)
-  local args=()
-  [[ "$no_create" == true ]] && args+=(--no-create)
-  [[ "$no_envrc" == true ]] && args+=(--no-envrc)
-  [[ "$no_submodules" == true ]] && args+=(--no-submodules)
+  local existing wt_dir
+  existing=$(git worktree list --porcelain 2>/dev/null)
   # Submodules link in the background: the session opens before they are checked out
-  wt-create --background-submodules "${args[@]}" "$branch" > /dev/null || return 1
+  wt_dir=$(wt-create --background-submodules "${args[@]}" "$branch") || return 1
 
-  # Extras (not in core script)
-  if [[ "$created" == true ]]; then
-    [[ "$no_install" == false ]] && touch "$wt_dir/.wt-new"
+  # New worktree: the next shell opened in it installs dependencies (wt-setup)
+  if [[ "$no_install" == false ]] && ! grep -qxF "worktree $wt_dir" <<< "$existing"; then
+    touch "$wt_dir/.wt-new"
   fi
 
-  # Add to zoxide
+  cd "$wt_dir" || return 1
   zoxide add "$wt_dir" 2>/dev/null
 
   # Open in sesh (unless --no-switch)
@@ -188,37 +130,36 @@ wt() {
   fi
 }
 
-# wtd <branch> - Delete worktree, tmux session, and local branch
+# wtd <branch> - Delete worktree (wt-remove), its tmux session and local branch
 # Usage: wtd feature/login              (delete all)
 #        wtd -f feature/login           (force delete)
 #        wtd --keep-branch feature/login  (keep local branch)
 wtd() {
-  local force=false keep_branch=false branch=""
+  local branch=""
+  local args=()
   while [[ $# -gt 0 ]]; do
     case "$1" in
-      -f) force=true; shift ;;
-      --keep-branch) keep_branch=true; shift ;;
+      -f) args+=(--force); shift ;;
+      --keep-branch) args+=(--keep-branch); shift ;;
       *) branch="$1"; shift ;;
     esac
   done
 
   [[ -z "$branch" ]] && { echo "Usage: wtd [-f] [--keep-branch] <branch>"; return 1; }
 
-  local wt_base wt_dir
-  wt_base=$(_wt_base_dir) || return 1
-  wt_dir="${wt_base}/$(_wt_sanitize_branch "$branch")"
+  local wt_dir
+  wt_dir=$(git worktree list --porcelain 2>/dev/null | awk -v ref="branch refs/heads/$branch" '
+    /^worktree / { path = substr($0, 10) }
+    $0 == ref { print path; exit }')
 
-  [[ ! -d "$wt_dir" ]] && { echo "Not found: $wt_dir"; return 1; }
-  [[ "$(pwd)" == "$wt_dir"* ]] && { echo "Can't remove while inside"; return 1; }
+  [[ -z "$wt_dir" ]] && { echo "No worktree for branch: $branch"; return 1; }
+  [[ "$PWD" == "$wt_dir" || "$PWD" == "$wt_dir"/* ]] && { echo "Can't remove while inside"; return 1; }
 
-  # Core removal (delegated to standalone script, refuses uncommitted changes without -f)
-  local args=()
-  [[ "$force" == true ]] && args+=(--force)
-  [[ "$keep_branch" == true ]] && args+=(--keep-branch)
+  # Refuses uncommitted changes without -f
   wt-remove "${args[@]}" "$wt_dir" || return 1
 
   # Kill tmux session if exists (sesh names sessions after the directory name)
-  local session_name="$(_wt_sanitize_branch "$branch")"
+  local session_name="${wt_dir:t}"
   tmux has-session -t "$session_name" 2>/dev/null && tmux kill-session -t "$session_name"
   return 0
 }
@@ -233,28 +174,17 @@ if command -v compdef &>/dev/null; then
     local wts=(${(f)"$(git worktree list --porcelain 2>/dev/null | awk '/^branch / { gsub(/refs\/heads\//, ""); print substr($0, 8) }')"})
     _describe 'worktree' wts
   }
-  compdef '_arguments "--no-create[Error if branch does not exist]" "--no-switch[Create only]" "--no-install[Skip deps install]" "--no-envrc[Skip .envrc creation]" "1:branch:_wt_branches"' wt
+  compdef '_arguments "--no-create[Error if branch does not exist]" "--no-switch[Create only]" "--no-install[Skip deps install]" "--no-envrc[Skip .envrc creation]" "--no-submodules[Leave submodules empty]" "1:branch:_wt_branches"' wt
   compdef '_arguments "-f[Force]" "--keep-branch[Keep local branch]" "1:worktree:_wt_existing"' wtd
 fi
 
-# Auto-install deps for new worktrees (runs after nvm use in .zprofile)
-_wt_auto_install() {
-  [[ ! -f ".wt-new" ]] && return
-
+# Install dependencies in a worktree just created by wt (marker .wt-new);
+# submodules and .envrc were handled by wt-create
+if [[ -f .wt-new ]] && command -v wt-setup &>/dev/null; then
+  rm -f .wt-new
   echo "New worktree detected, installing dependencies..."
-  rm -f ".wt-new"
-
-  if [[ -f "package-lock.json" ]]; then
-    npm install
-  elif [[ -f "yarn.lock" ]]; then
-    yarn install
-  elif [[ -f "pnpm-lock.yaml" ]]; then
-    pnpm install
-  elif [[ -f "bun.lockb" ]]; then
-    bun install
-  fi
-}
-_wt_auto_install
+  wt-setup --no-submodules --no-envrc
+fi
 
 # Aliases for OSx
 # See https://github.com/mathiasbynens/dotfiles/blob/master/.aliases
@@ -288,10 +218,6 @@ if [[ $OS == 'Darwin' ]]; then
   alias hidedesktop='defaults write com.apple.finder CreateDesktop -bool false && killall Finder'
   alias showdesktop='defaults write com.apple.finder CreateDesktop -bool true && killall Finder'
 
-  # Merge PDF files
-  # Usage: `mergepdf -o output.pdf input{1,2,3}.pdf`
-  alias mergepdf='/System/Library/Automator/Combine\ PDF\ Pages.action/Contents/Resources/join.py'
-
   # Disable/Enable Spotlight
   alias spotoff='sudo mdutil -a -i off'
   alias spoton='sudo mdutil -a -i on'
@@ -311,18 +237,8 @@ if [[ $OS == 'Darwin' ]]; then
   # [C] explained: http://www.commandlinefu.com/commands/view/402/exclude-grep-from-your-grepped-output-of-ps-alias-included-in-description
   alias chromekill="ps ux | grep '[C]hrome Helper --type=renderer' | grep -v extension-process | tr -s ' ' | cut -d ' ' -f2 | xargs kill"
 
-  # Lock the screen (when going AFK)
-  alias afk='/System/Library/CoreServices/Menu\ Extras/User.menu/Contents/Resources/CGSession -suspend'
-
   # Manual backup
   alias backup='diskutil quiet mount "Time Machine Backups"; tmutil startbackup --block; diskutil quiet eject "Time Machine Backups"'
-
-  # Services
-  alias 'redis.start'='redis-server /usr/local/etc/redis.conf'
-  alias 'redis.stop'='kill $(cat /usr/local/var/run/redis.pid)'
-  alias 'postgresql.start'="pg_ctl -D ${HOMEBREW_ROOT}/var/postgres start"
-  alias 'postgresql.stop'="pg_ctl -D ${HOMEBREW_ROOT}/var/postgres stop -s -m fast"
-  alias 'postgresql.restart'='postgresql.stop && sleep 1 && postgresql.start'
 
   # GlobalProtect VPN on-demand (its launchd jobs are always-on by default;
   # off also disables them across reboots, on re-enables them)
