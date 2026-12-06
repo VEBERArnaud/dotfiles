@@ -133,21 +133,30 @@ get_behind_status() {
 # Main list builder
 # =============================================================================
 
+# List worktrees on a branch as "<path>\t<branch>" (bare and detached ones
+# have no branch field); --porcelain -z keeps paths with spaces intact
+list_worktrees() {
+  local field path="" branch=""
+  while IFS= read -r -d '' field; do
+    case "$field" in
+      "worktree "*) path="${field#worktree }"; branch="" ;;
+      "branch "*) branch="${field#branch refs/heads/}" ;;
+      "") [[ -n "$branch" ]] && printf '%s\t%s\n' "$path" "$branch"; path=""; branch="" ;;
+    esac
+  done < <(git worktree list --porcelain -z 2>/dev/null || true)
+  # Last record when the output does not end with an empty field
+  if [[ -n "$branch" ]]; then printf '%s\t%s\n' "$path" "$branch"; fi
+}
+
 # Build worktree list with status indicators
 # Args: $1=pr_data (optional), $2=ci_data (optional)
 # When called without args, shows ⏳ for branches that might have PR/CI
 build_worktree_list() {
   local pr_data="${1:-}" ci_data="${2:-}"
-  local is_loading=false worktree_list="" path _head branch status
+  local is_loading=false path branch status
   [[ -z "$pr_data" && -z "$ci_data" ]] && is_loading=true
 
-  while read -r path _head branch _; do
-    branch="${branch#[}"
-    branch="${branch%]}"
-
-    # Skip bare or detached worktrees
-    [[ -z "$branch" || "$branch" == "("* ]] && continue
-
+  while IFS=$'\t' read -r path branch; do
     # Determine status using priority chain (first match wins)
     status=$(get_orphan_status "$branch") ||
     status=$(get_merged_status "$branch") ||
@@ -161,10 +170,8 @@ build_worktree_list() {
       status="⏳"
     fi
 
-    worktree_list+="${branch}\t${status}\t${path}\n"
-  done < <(git worktree list 2>/dev/null)
-
-  echo -e "$worktree_list" | grep -v '^$' || true
+    printf '%s\t%s\t%s\n' "$branch" "$status" "$path"
+  done < <(list_worktrees)
 }
 
 # =============================================================================

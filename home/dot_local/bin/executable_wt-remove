@@ -6,8 +6,9 @@
 #   --keep-branch  Don't delete the local git branch
 #   <worktree-path>  Absolute path of the worktree to remove
 #
-# exit 0: success (tolerant to errors)
-# exit 1: uncommitted changes without --force, nothing removed
+# exit 0: removed (or already gone); branch deletion and pruning are best effort
+# exit 1: not a linked worktree, uncommitted changes without --force, or
+#         git refused the removal
 
 set -euo pipefail
 
@@ -48,12 +49,16 @@ wt_path=$(cd "${wt_path}" && pwd)
 #######################################
 
 branch=$(git -C "${wt_path}" rev-parse --abbrev-ref HEAD 2>/dev/null || true)
+[[ "${branch}" != "HEAD" ]] || branch=""
 
-# Resolve main repo: the common git dir of a linked worktree is <main-repo>/.git
-main_repo=""
-if [[ -f "${wt_path}/.git" ]]; then
-    common_dir=$(git -C "${wt_path}" rev-parse --path-format=absolute --git-common-dir 2>/dev/null || true)
-    [[ -z "${common_dir}" ]] || main_repo=$(dirname "${common_dir}")
+# Every git command below runs against the repository that owns the worktree
+# (its common git dir), which also covers bare repositories and
+# --separate-git-dir layouts where <common dir>/.. is not the main worktree
+git_dir=$(git -C "${wt_path}" rev-parse --path-format=absolute --git-dir 2>/dev/null || true)
+common_dir=$(git -C "${wt_path}" rev-parse --path-format=absolute --git-common-dir 2>/dev/null || true)
+if [[ -z "${common_dir}" || "${git_dir}" == "${common_dir}" ]]; then
+    echo "Not a linked worktree: ${wt_path}" >&2
+    exit 1
 fi
 
 #######################################
@@ -97,14 +102,11 @@ fi
 # Remove worktree
 #######################################
 
-if [[ -n "${main_repo}" ]]; then
-    git -C "${main_repo}" worktree remove --force "${wt_path}" 2>/dev/null || true
-    git -C "${main_repo}" worktree prune 2>/dev/null || true
-else
-    # No main repo found, try from worktree path directly
-    git worktree remove --force "${wt_path}" 2>/dev/null || true
-    git worktree prune 2>/dev/null || true
+if ! git --git-dir="${common_dir}" worktree remove --force "${wt_path}"; then
+    echo "Could not remove the worktree ${wt_path}" >&2
+    exit 1
 fi
+git --git-dir="${common_dir}" worktree prune 2>/dev/null || true
 
 for sub_common_dir in ${sub_git_dirs[@]+"${sub_git_dirs[@]}"}; do
     git --git-dir="${sub_common_dir}" worktree prune 2>/dev/null || true
@@ -114,8 +116,9 @@ done
 # Delete local branch (unless --keep-branch)
 #######################################
 
-if [[ "${keep_branch}" == false && -n "${branch}" && -n "${main_repo}" ]]; then
-    git -C "${main_repo}" branch -d "${branch}" 2>/dev/null || true
+# git branch -d refuses a branch not merged into its upstream (or HEAD)
+if [[ "${keep_branch}" == false && -n "${branch}" ]]; then
+    git --git-dir="${common_dir}" branch -d "${branch}" 2>/dev/null || true
 fi
 
 #######################################

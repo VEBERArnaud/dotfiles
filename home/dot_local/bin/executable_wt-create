@@ -73,10 +73,30 @@ sanitized=$(echo "${branch}" | tr '/' '-')
 wt_dir="${wt_base}/${sanitized}"
 
 #######################################
-# Idempotent: return path if exists
+# Idempotent: return path if it is already this branch's worktree
 #######################################
 
-if [[ -d "${wt_dir}" ]]; then
+if [[ -e "${wt_dir}" ]]; then
+    # The path must be a registered worktree of this repository, on this branch
+    registered=false
+    registered_branch=""
+    current=""
+    while IFS= read -r -d '' field; do
+        case "${field}" in
+            "worktree "*) current="${field#worktree }" ;;
+            "branch "*) [[ "${current}" != "${wt_dir}" ]] || registered_branch="${field#branch refs/heads/}" ;;
+        esac
+        [[ "${current}" != "${wt_dir}" ]] || registered=true
+    done < <(git -C "${git_root}" worktree list --porcelain -z)
+
+    if [[ "${registered}" == false ]]; then
+        echo "${wt_dir} exists but is not a worktree of ${git_root}: move it away first" >&2
+        exit 1
+    fi
+    if [[ "${registered_branch}" != "${branch}" ]]; then
+        echo "${wt_dir} is the worktree of ${registered_branch:-a detached HEAD}, not ${branch}" >&2
+        exit 1
+    fi
     echo "${wt_dir}"
     exit 0
 fi

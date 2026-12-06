@@ -90,10 +90,10 @@ function tea() {
 # Git Worktree Functions
 # =============================================================================
 
-# wt <branch> - Create/open a worktree (wt-create) and cd into it
+# wt <branch> - Create/open a worktree (wt-create), cd into it and open it in sesh
 # Usage: wt feature/login        (opens worktree, creates branch if needed)
 #        wt --no-create branch   (error if branch doesn't exist)
-#        wt --no-switch branch   (create only, stay in current session)
+#        wt --no-switch branch   (create only, stay in current directory and session)
 #        wt --no-install branch  (create without auto-installing deps)
 #        wt --no-envrc branch    (create without .envrc)
 #        wt --no-submodules branch  (leave submodule directories empty)
@@ -121,11 +121,11 @@ wt() {
     touch "$wt_dir/.wt-new"
   fi
 
-  cd "$wt_dir" || return 1
   zoxide add "$wt_dir" 2>/dev/null
 
-  # Open in sesh (unless --no-switch)
+  # cd and open in sesh (unless --no-switch)
   if [[ "$no_switch" == false ]]; then
+    cd "$wt_dir" || return 1
     sesh connect "$wt_dir"
   fi
 }
@@ -148,17 +148,18 @@ wtd() {
   [[ -z "$branch" ]] && { echo "Usage: wtd [-f] [--keep-branch] <branch>"; return 1; }
 
   local wt_dir
+  # The first entry is the main checkout: never a wtd target
   wt_dir=$(git worktree list --porcelain 2>/dev/null | awk -v ref="branch refs/heads/$branch" '
-    /^worktree / { path = substr($0, 10) }
-    $0 == ref { print path; exit }')
+    /^worktree / { path = substr($0, 10); n++ }
+    n > 1 && $0 == ref { print path; exit }')
 
   [[ -z "$wt_dir" ]] && { echo "No worktree for branch: $branch"; return 1; }
   [[ "$PWD" == "$wt_dir" || "$PWD" == "$wt_dir"/* ]] && { echo "Can't remove while inside"; return 1; }
 
-  # Refuses uncommitted changes without -f
+  # Refuses uncommitted changes without -f, fails if git refuses the removal
   wt-remove "${args[@]}" "$wt_dir" || return 1
 
-  # Kill tmux session if exists (sesh names sessions after the directory name)
+  # Removed: kill its tmux session if any (sesh names sessions after the directory name)
   local session_name="${wt_dir:t}"
   tmux has-session -t "$session_name" 2>/dev/null && tmux kill-session -t "$session_name"
   return 0

@@ -23,11 +23,11 @@ Branch names with slashes are converted to dashes: `feature/auth` -> `feature-au
 | ---------------------------- | ------------------------------------------------------- |
 | `wt <branch>`                | Create/open worktree (`wt-create`), cd into it and open it in sesh (creates branch if needed) |
 | `wt --no-create <branch>`    | Open worktree only if branch exists (error otherwise)   |
-| `wt --no-switch <branch>`    | Create worktree without switching session               |
+| `wt --no-switch <branch>`    | Create worktree, staying in the current directory and session |
 | `wt --no-install <branch>`   | Create worktree without auto-installing deps            |
 | `wt --no-envrc <branch>`     | Create worktree without auto-creating .envrc            |
 | `wt --no-submodules <branch>` | Create worktree with empty submodule directories       |
-| `wtd <branch>`               | Delete worktree (`wt-remove`), tmux session, and local branch if merged (refuses uncommitted changes) |
+| `wtd <branch>`               | Delete a linked worktree (`wt-remove`, never the main checkout), then its tmux session and local branch if merged (refuses uncommitted changes) |
 | `wtd -f <branch>`            | Force delete worktree even with changes (branch still deleted only if merged) |
 | `wtd --keep-branch <branch>` | Delete worktree but keep local branch                   |
 | `git wl`                     | Native git worktree list                                |
@@ -303,7 +303,7 @@ and deletes the local branch only if it is merged (`git branch -d`). Errors are 
 
 - **Tab completion**: `wt` and `wtd` support zsh tab completion for branch names
 - **Zoxide integration**: Worktree paths are added to zoxide for quick access with `z`
-- **Full cleanup**: `wtd` deletes the worktree, tmux session, and local branch when merged (use `--keep-branch` to preserve the branch; an unmerged branch is always kept, delete it with `git branch -D`)
+- **Full cleanup**: `wtd` deletes the worktree, tmux session, and local branch when merged (use `--keep-branch` to preserve the branch; an unmerged branch is always kept, delete it with `git branch -D`). "Merged" is `git branch -d`'s check: merged into the branch's upstream when it has one, otherwise into the repository's `HEAD` (the main checkout's branch), not necessarily `main`
 - **Branch naming**: Use `feature/`, `hotfix/`, `bugfix/` prefixes for clarity
 - **Main repo**: Keep `main` branch in the original repo, worktrees for feature branches
 - **Idempotent**: Running `wt <branch>` on an existing worktree simply opens it in sesh
@@ -318,6 +318,10 @@ Make sure you're inside a git repository when running worktree commands.
 ### "Branch not found"
 
 The branch doesn't exist locally or on origin and you used `--no-create`. Remove the flag to create the branch automatically.
+
+### "... exists but is not a worktree of ..." / "... is the worktree of ..."
+
+`wt-create` (so `wt` and the picker) reuses `<repo>.wt/<name>` only when it is a registered worktree of this repository on the requested branch. A leftover folder, or another branch with the same sanitized name (`feature/a` and `feature-a`), is refused: move or remove the folder, or pick another name.
 
 ### "Uncommitted changes in ..."
 
