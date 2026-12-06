@@ -12,6 +12,7 @@
     "coreutils"
     "curl"
     "direnv"
+    "fd"
     "findutils"
     "fzf"
     "gh"
@@ -206,14 +207,13 @@ retry brew update
 
 log_info "Upgrading existing packages..."
 retry brew upgrade
-retry brew upgrade --cask
 
 log_info "Trusting non-official taps..."
 {{ range ($taps | sortAlpha | uniq) -}}
 brew trust --tap "{{ . }}"
 {{ end -}}
 
-log_info "Installing packages from Brewfile..."
+log_info "Installing packages with brew bundle..."
 brew bundle --file=/dev/stdin <<EOF
 {{ range ($taps | sortAlpha | uniq) -}}
 tap "{{ . }}"

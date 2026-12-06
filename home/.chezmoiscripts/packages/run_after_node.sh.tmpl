@@ -17,11 +17,10 @@ set -euo pipefail
 trap 'log_error "Error on line $LINENO. Node.js installation failed."' ERR
 
 # Initialize Homebrew environment to get HOMEBREW_PREFIX
-{{ if stat "/opt/homebrew/bin/brew" -}}
-eval "$(/opt/homebrew/bin/brew shellenv)"
-{{ else if stat "/usr/local/bin/brew" -}}
-eval "$(/usr/local/bin/brew shellenv)"
-{{ end -}}
+if ! brew_shellenv; then
+    log_error "Homebrew not found in /opt/homebrew or /usr/local"
+    exit 1
+fi
 
 export NVM_DIR="$HOME/.nvm"
 
@@ -55,8 +54,24 @@ nvm alias default {{ last $nodes }}
 # Sync global npm packages from default-packages
 nvm use default
 log_info "Updating global npm packages..."
-# Packages upgraded by hand are held back
-held_packages=({{ if .user_dmc }}"@dmc-ai/cli"{{ end }})
+default_packages="${NVM_DIR}/default-packages"
+# Packages upgraded by hand are held back: in default-packages, a comment line
+# starting with `# held:` marks the package on the next line
+held_packages=()
+if [ -f "${default_packages}" ]; then
+    held_next=false
+    while IFS= read -r line || [ -n "${line}" ]; do
+        if [[ "${line}" == "# held:"* ]]; then
+            held_next=true
+            continue
+        fi
+        [[ -z "${line}" || "${line}" =~ ^# ]] && continue
+        if [[ "${held_next}" == true ]]; then
+            held_packages+=("${line}")
+        fi
+        held_next=false
+    done < "${default_packages}"
+fi
 update_packages=()
 while IFS= read -r pkg; do
     [[ " ${held_packages[*]-} " == *" ${pkg} "* ]] && continue
@@ -66,7 +81,6 @@ if [[ ${#update_packages[@]} -gt 0 ]]; then
     npm update -g "${update_packages[@]}"
 fi
 
-default_packages="${NVM_DIR}/default-packages"
 if [ -f "${default_packages}" ]; then
     log_info "Syncing packages from default-packages..."
     while IFS= read -r pkg || [ -n "${pkg}" ]; do

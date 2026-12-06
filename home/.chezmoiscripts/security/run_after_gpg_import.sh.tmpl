@@ -5,25 +5,15 @@ set -euo pipefail
 # Include common functions
 {{ template "common.tmpl" . }}
 
-# Check if op is available
-if ! check_command op; then
-    log_warn "1Password CLI not found, skipping GPG key import"
-    exit 0
-fi
-
-# Check if signed in to 1Password
-if ! op whoami &>/dev/null; then
-    log_warn "Not signed in to 1Password, skipping GPG key import"
-    exit 0
-fi
-
 KEY_ID="7D934C83"
 
-# Check if key is already imported
+# Check if key is already imported (no 1Password call when there is nothing to do)
 if gpg --list-secret-keys "$KEY_ID" &>/dev/null; then
     log_success "GPG key $KEY_ID already imported"
     exit 0
 fi
+
+op_ready "GPG key import" || exit 0
 
 log_info "Importing GPG key from 1Password..."
 
@@ -31,7 +21,7 @@ log_info "Importing GPG key from 1Password..."
 op document get GPG | gpg --import
 
 # Configure trust (ultimate trust for own key)
-FINGERPRINT=$(gpg --fingerprint "$KEY_ID" 2>/dev/null | grep -A1 "pub " | tail -1 | tr -d ' ')
+FINGERPRINT=$(gpg --with-colons --fingerprint "$KEY_ID" 2>/dev/null | awk -F: '$1 == "fpr" { print $10; exit }')
 if [[ -z "$FINGERPRINT" ]]; then
     log_error "Failed to extract GPG fingerprint for key $KEY_ID"
     exit 1

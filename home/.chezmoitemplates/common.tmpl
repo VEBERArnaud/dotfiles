@@ -31,12 +31,30 @@ check_command() {
     command -v "$1" &>/dev/null
 }
 
-# Require a command to exist, exit if not found
-require_command() {
-    if ! check_command "$1"; then
-        log_error "Required command not found: $1"
-        exit 1
+# Check that the 1Password CLI is installed and signed in
+# Usage: op_ready "<what is skipped otherwise>" || exit 0
+op_ready() {
+    local what="$1"
+    if ! check_command op; then
+        log_warn "1Password CLI not found. Skipping ${what}."
+        return 1
     fi
+    if ! op whoami &>/dev/null; then
+        log_warn "Not signed in to 1Password. Skipping ${what}."
+        return 1
+    fi
+}
+
+# Load the Homebrew environment (PATH, HOMEBREW_PREFIX), returns 1 without brew
+brew_shellenv() {
+    local brew
+    for brew in /opt/homebrew/bin/brew /usr/local/bin/brew; do
+        if [[ -x "${brew}" ]]; then
+            eval "$("${brew}" shellenv)"
+            return 0
+        fi
+    done
+    return 1
 }
 
 # Retry function for network-dependent operations
@@ -63,37 +81,4 @@ retry() {
             fi
         fi
     done
-}
-
-# Platform detection
-is_mac() {
-    [[ "$(uname -s)" == "Darwin" ]]
-}
-
-is_linux() {
-    [[ "$(uname -s)" == "Linux" ]]
-}
-
-# Check if file exists
-check_file() {
-    local file="$1"
-    if [[ -f "$file" ]]; then
-        log_success "$file exists"
-        return 0
-    else
-        log_error "$file missing"
-        return 1
-    fi
-}
-
-# Check if command is available
-check_command_available() {
-    local cmd="$1"
-    if check_command "$cmd"; then
-        log_success "$cmd available"
-        return 0
-    else
-        log_error "$cmd not found"
-        return 1
-    fi
 }

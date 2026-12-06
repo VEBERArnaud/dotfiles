@@ -10,11 +10,10 @@ set -euo pipefail
 trap 'log_error "Error on line $LINENO. Rust installation failed."' ERR
 
 # Initialize Homebrew environment to get HOMEBREW_PREFIX
-{{ if stat "/opt/homebrew/bin/brew" -}}
-eval "$(/opt/homebrew/bin/brew shellenv)"
-{{ else if stat "/usr/local/bin/brew" -}}
-eval "$(/usr/local/bin/brew shellenv)"
-{{ end -}}
+if ! brew_shellenv; then
+    log_error "Homebrew not found in /opt/homebrew or /usr/local"
+    exit 1
+fi
 
 # rustup is keg-only, expose its proxies on PATH
 export PATH="${HOMEBREW_PREFIX}/opt/rustup/bin:${PATH}"

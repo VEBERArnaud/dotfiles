@@ -11,16 +11,6 @@ if ! check_command ngrok; then
     exit 0
 fi
 
-if ! check_command op; then
-    log_warn "1Password CLI not found. Skipping ngrok authentication."
-    exit 0
-fi
-
-if ! op whoami &>/dev/null; then
-    log_warn "Not signed in to 1Password. Skipping ngrok authentication."
-    exit 0
-fi
-
 # Check if already authenticated
 ngrok_config_output=$(ngrok config check 2>&1 || true)
 ngrok_config_file=$(echo "${ngrok_config_output}" | awk '{print $NF}')
@@ -28,6 +18,8 @@ if [ -n "${ngrok_config_file}" ] && grep -q "authtoken:" "${ngrok_config_file}" 
     log_info "ngrok already authenticated. Skipping."
     exit 0
 fi
+
+op_ready "ngrok authentication" || exit 0
 
 log_info "Configuring ngrok authtoken..."
 

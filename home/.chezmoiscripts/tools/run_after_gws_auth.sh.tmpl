@@ -10,16 +10,6 @@ if ! check_command gws; then
     exit 0
 fi
 
-if ! check_command op; then
-    log_warn "1Password CLI not found. Skipping gws configuration."
-    exit 0
-fi
-
-if ! op whoami &>/dev/null; then
-    log_warn "Not signed in to 1Password. Skipping gws configuration."
-    exit 0
-fi
-
 GWS_CONFIG_DIR="${HOME}/.config/gws"
 GWS_CLIENT_SECRET="${GWS_CONFIG_DIR}/client_secret.json"
 
@@ -27,6 +17,8 @@ if [[ -f "${GWS_CLIENT_SECRET}" ]]; then
     log_info "gws client_secret.json already configured. Skipping."
     exit 0
 fi
+
+op_ready "gws configuration" || exit 0
 
 log_info "Configuring gws OAuth client..."
 
@@ -36,7 +28,7 @@ PROJECT_ID="$(op read "op://Private/Google/GWS/project_id" 2>/dev/null || true)"
 
 if [[ -z "${CLIENT_ID}" || -z "${CLIENT_SECRET}" || -z "${PROJECT_ID}" ]]; then
     log_warn "GWS OAuth credentials not found in 1Password. Skipping."
-    log_warn "Run scripts/setup-gcp-gws.sh to set up GCP project and OAuth client."
+    log_warn "Add client_id, client_secret and project_id to op://Private/Google/GWS, then rerun chezmoi apply."
     exit 0
 fi
 
