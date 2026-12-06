@@ -17,8 +17,9 @@ MODEL_FILE="${MODEL_DIR}/ggml-medium.bin"
 MODEL_NAME="ggml-medium.bin"
 MODEL_URL="https://huggingface.co/ggerganov/whisper.cpp/resolve/main/${MODEL_NAME}"
 MODEL_SHA256_URL="https://huggingface.co/api/models/ggerganov/whisper.cpp/tree/main"
+# Exact size of the file at MODEL_URL (size in the API listing above)
+MODEL_SIZE=1533763059
 
-MIN_SIZE=1073741824 # the medium model is ~1.5 GiB
 MODEL_PART="${MODEL_FILE}.part"
 
 file_size() {
@@ -28,10 +29,10 @@ file_size() {
 # Create model directory
 mkdir -p "${MODEL_DIR}"
 
-# A model left by an earlier failed download (written in place) is too small:
-# remove it so it is downloaded again
-if [[ -f "${MODEL_FILE}" && "$(file_size "${MODEL_FILE}")" -lt "${MIN_SIZE}" ]]; then
-    log_warn "Removing an incomplete model ($(file_size "${MODEL_FILE}") bytes)"
+# A model left by an earlier failed download (written in place) does not have
+# the expected size: remove it so it is downloaded again
+if [[ -f "${MODEL_FILE}" && "$(file_size "${MODEL_FILE}")" -ne "${MODEL_SIZE}" ]]; then
+    log_warn "Removing an incomplete model ($(file_size "${MODEL_FILE}") of ${MODEL_SIZE} bytes)"
     rm -f "${MODEL_FILE}"
 fi
 
@@ -50,10 +51,10 @@ else
     log_info "Downloading whisper medium model (~1.5 GiB)..."
     retry curl -fL --progress-bar -o "${MODEL_PART}" "${MODEL_URL}"
 
-    # Verify file size (should be > 1 GiB)
+    # Verify file size
     size="$(file_size "${MODEL_PART}")"
-    if [[ "${size}" -lt "${MIN_SIZE}" ]]; then
-        log_error "Downloaded model is too small (${size} bytes). Expected > 1 GiB."
+    if [[ "${size}" -ne "${MODEL_SIZE}" ]]; then
+        log_error "Downloaded model has ${size} bytes, expected ${MODEL_SIZE}."
         exit 1
     fi
 
