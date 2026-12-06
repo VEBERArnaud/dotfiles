@@ -16,15 +16,22 @@ if ! check_command tmux; then
     exit 0
 fi
 
-if [[ ! -x "${tpm_bin}/install_plugins" ]]; then
+if [[ ! -x "${tpm_bin}/install_plugins" || ! -x "${tpm_bin}/clean_plugins" ]]; then
     log_warn "tpm not found in ${tpm_bin}. Skipping tmux plugins installation."
     exit 0
 fi
 
+# A tpm failure (network, plugin repository) must not abort chezmoi apply
 log_info "Installing tmux plugins..."
-"${tpm_bin}/install_plugins"
+if ! "${tpm_bin}/install_plugins"; then
+    log_warn "tpm install_plugins failed: rerun it by hand (prefix + I in tmux). Skipping cleanup."
+    exit 0
+fi
 
 log_info "Removing unlisted tmux plugins..."
-"${tpm_bin}/clean_plugins"
+if ! "${tpm_bin}/clean_plugins"; then
+    log_warn "tpm clean_plugins failed: rerun it by hand (prefix + alt-u in tmux)."
+    exit 0
+fi
 
 log_success "tmux plugins up to date"
