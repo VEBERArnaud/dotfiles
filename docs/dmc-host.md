@@ -12,8 +12,8 @@ The unattended boot it relies on (automatic restart, no sleep, automatic login, 
 | CLI `@dmc-ai/cli` | global npm package of the default nvm Node | `dot_nvm/default-packages.tmpl`, held back from `npm update -g` |
 | Server: `dmcli start` | launch agent `pw.veber.dmc`, user session | `private_Library/private_LaunchAgents/pw.veber.dmc.plist.tmpl`, loaded by `run_onchange_after_dmc_agent` |
 | Logs | `~/.local/share/dmc/logs/dmc.log` | written by launchd (`StandardOutPath`) |
-| Log rotation | daily at 04:00, 14 archives `dmc.log.N.gz` | launch agent `pw.veber.dmc-logrotate` running `~/.local/bin/dmc-logrotate` |
-| Database backups | daily at 03:30, 7 copies `~/.local/share/dmc/backups/data-<date>.db.gz` | launch agent `pw.veber.dmc-backup` running `~/.local/bin/dmc-backup` |
+| Log rotation | daily at 04:00, 14 archives `dmc.log.N.gz` | launch agent `pw.veber.dmc-logrotate` running `~/.local/bin/dmc-logrotate`, loaded by `run_onchange_after_dmc_maintenance_agents` (never restarts DMC) |
+| Database backups | daily at 03:30, 7 copies `~/.local/share/dmc/backups/data-<date>.db.gz` | launch agent `pw.veber.dmc-backup` running `~/.local/bin/dmc-backup`, loaded by `run_onchange_after_dmc_maintenance_agents` (never restarts DMC) |
 | Project checkouts | `DMC_WORKDIR_ROOT` (`~/Developer/src/github.com`) | DMC (worktrees per run), cloned at project creation only |
 | Network access | port `3001` (`PORT`), behind the LAN reverse proxy listed in `DMC_TRUSTED_PROXIES` | `.env`, and the proxy by hand |
 
@@ -130,7 +130,7 @@ The macOS menu bar app (`DMC.app`, bundle id `ai.dmc.menubar`) is installed and 
 - Downloads `DMC-<version>-macOS-arm64.zip` from the private release `v<version>` of `dmc-ai/dmc` into a temporary directory, checks its SHA-256 (a mismatch aborts and leaves the installed app untouched) and unpacks it with `ditto`
 - Quits the running app (`osascript`, up to 15 s), copies the new bundle next to the old one, swaps them with a rename (the old one is put back and relaunched on failure), clears the quarantine flag and relaunches the app if it was running
 - While the app is not at the pinned version the script is stamped with the time, so it runs again on every `chezmoi apply` (a failed download or checksum is retried)
-- `run_onchange_after_autostart.sh.tmpl` adds `/Applications/DMC.app` to the login items, matching by path rather than by name: a login item left over from a manual install elsewhere (for example `~/Downloads/DMC.app`) is replaced rather than mistaken for the real one. It runs before the install: on a first apply the app is missing, so run `chezmoi apply` a second time to register it
+- `run_after_autostart.sh.tmpl` adds `/Applications/DMC.app` to the login items, matching by path rather than by name: a login item left over from a manual install elsewhere (for example `~/Downloads/DMC.app`) is replaced rather than mistaken for the real one. It runs before the install: on a first apply the app is missing, so run `chezmoi apply` a second time to register it
 
 ### First steps on each host
 
@@ -143,7 +143,7 @@ Note: the script re-asserts `baseURL` from 1Password on every apply, so pointing
 
 ### Migrating from a manual install
 
-If the app was previously installed by hand elsewhere (for example `~/Downloads/DMC.app`), its login item is replaced automatically by `run_onchange_after_autostart.sh.tmpl` (see above). Once `/Applications/DMC.app` is in place, delete the old copy by hand; the script never does this for you.
+If the app was previously installed by hand elsewhere (for example `~/Downloads/DMC.app`), its login item is replaced automatically by `run_after_autostart.sh.tmpl` (see above). Once `/Applications/DMC.app` is in place, delete the old copy by hand; the script never does this for you.
 
 ### Out of scope
 
