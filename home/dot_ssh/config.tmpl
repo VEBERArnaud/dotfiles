@@ -2,12 +2,17 @@
 Include config.local
 
 ###
+# SCM
+###
+Host github.com gitlab.com bitbucket.org
+    IdentityFile ~/.ssh/id_ed25519
+
+###
 # Global settings
 ###
 Host *
     AddKeysToAgent yes
     UseKeychain yes
-    IdentityFile ~/.ssh/id_ed25519
     ServerAliveInterval 300
     ServerAliveCountMax 2
     ControlMaster auto
