@@ -95,7 +95,6 @@ set -euo pipefail
 - `op_ready "<what>"`: 1Password CLI installed and signed in, else warns that `<what>` is skipped and returns 1 (`op_ready "..." || exit 0`); check first whether there is work to do, so a normal apply makes no `op` call
 - `brew_shellenv`: loads the Homebrew environment (`HOMEBREW_PREFIX`, `PATH`), returns 1 without brew
 - `retry` (with exponential backoff)
-- `load_launch_agent <label>`: bootstraps `~/Library/LaunchAgents/<label>.plist` when not loaded, reloads it only when the plist differs from the one last loaded (hash in `~/.local/state/launch-agents/`); an agent already loaded with no record is adopted, not restarted
 
 ## AI agents (Claude Code + Codex)
 

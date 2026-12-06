@@ -10,7 +10,7 @@ The unattended boot it relies on (automatic restart, no sleep, automatic login, 
 |---|---|---|
 | Instance (`.env`, `data/data.db`) | `~/.local/share/dmc/` | by hand (state and the auth secret, never in the repository); a copy of `.env` in 1Password, `op://Personal/DMC/Instance/env` |
 | CLI `@dmc-ai/cli` | global npm package of the default nvm Node | `dot_nvm/default-packages.tmpl`, held back from `npm update -g` |
-| Server: `dmcli start` | launch agent `pw.veber.dmc`, user session | `private_Library/private_LaunchAgents/pw.veber.dmc.plist.tmpl`, loaded by `run_onchange_after_dmc_agent`, which restarts DMC only when the deployed plist differs from the one last loaded (hash in `~/.local/state/launch-agents/`) |
+| Server: `dmcli start` | launch agent `pw.veber.dmc`, user session | `private_Library/private_LaunchAgents/pw.veber.dmc.plist.tmpl`, loaded by `run_onchange_after_dmc_agent`, which restarts DMC only when the rendered plist changes (see below) |
 | Logs | `~/.local/share/dmc/logs/dmc.log` | written by launchd (`StandardOutPath`) |
 | Log rotation | daily at 04:00, 14 archives `dmc.log.N.gz` | launch agent `pw.veber.dmc-logrotate` running `~/.local/bin/dmc-logrotate`, loaded by `run_onchange_after_dmc_maintenance_agents` (never restarts DMC) |
 | Database backups | daily at 03:30, 7 copies `~/.local/share/dmc/backups/data-<date>.db.gz` | launch agent `pw.veber.dmc-backup` running `~/.local/bin/dmc-backup`, loaded by `run_onchange_after_dmc_maintenance_agents` (never restarts DMC) |
@@ -44,6 +44,8 @@ launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/pw.veber.dmc.plist   # s
 ```
 
 A plain `kill` is not a stop: `KeepAlive` restarts DMC when it exits with an error.
+
+`chezmoi apply` restarts DMC only when the rendered `pw.veber.dmc.plist` changes: `run_onchange_after_dmc_agent` hashes it and does not include `common.tmpl`, so no other change reruns it. When the plist (or that script) changes, run the apply when no run is in flight: the reload fails the running runs.
 
 ## 3. Upgrading DMC
 
