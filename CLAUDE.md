@@ -35,7 +35,7 @@ dotfiles/
 ├── .claude/rules/       # chezmoi.md: conventions for home/ and the skills
 └── home/                # chezmoi source directory
     ├── .chezmoi.toml.tmpl     # Host identity and feature flags
-    ├── .chezmoidata/          # dmc.toml (DMC.app pin), agents.toml (plugins, MCP servers)
+    ├── .chezmoidata/          # dmc.toml (DMC.app pin, run_onchange_after_dmc_app), agents.toml (plugins, MCP servers)
     ├── .chezmoiscripts/       # run_before_ / run_after_ / run_onchange_ scripts (docs/scripts.md)
     ├── dot_claude/, dot_codex/  # Claude Code and Codex config (docs/agents.md)
     ├── dot_agents/skills/     # Global skills shared by Claude Code and Codex
