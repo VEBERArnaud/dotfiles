@@ -260,35 +260,47 @@ rather than in a repository's `orca.yaml`, which is shared with everyone who wor
 
 ## Claude Code Integration
 
-Claude Code supports `claude --worktree <name>` to run in an isolated worktree. This reuses the same `wt-create`/`wt-remove` scripts via hooks configured in `~/.claude/settings.json`.
+Claude Code creates a worktree for `claude --worktree <name>`, the `EnterWorktree` tool and
+subagents with `isolation: "worktree"`. The `WorktreeCreate` and `WorktreeRemove` hooks of
+`~/.claude/settings.json` (`scripts/hook.sh`) decide how, by repository.
 
-### Creation (`WorktreeCreate` hook)
+### Repositories Orca manages
 
-When Claude Code creates a worktree, the hook calls:
+When a running Orca knows the repository (`orca repo show`), the worktree is an Orca
+workspace, so it shows in Orca's sidebar:
 
 ```bash
-wt-create --cwd "${cwd}" "${name}"
+orca worktree create --repo "path:<main worktree>" --name fix-x --branch fix/x --no-parent
 ```
 
-No restrictive flags are passed, so the default behavior applies:
+- The name Claude passes is the branch (`fix/x`); the workspace is named after it (`fix-x`).
+- Orca branches from the repository's base ref and runs its setup script (`wt-setup`, see
+  above) on its own, so submodules and `.envrc` arrive a moment after the path is returned.
+- Removal runs `orca worktree rm --force` (git refuses a worktree holding submodules without
+  it), then deletes the branch only if merged, like `wt-remove`.
+- If Orca fails, the hook falls back to `wt-create` / `wt-remove` below.
+
+The main checkout of such a repository stays on its default branch: questions are asked
+there, work happens in a worktree. The `PreToolUse` hook denies, in the main checkout and
+its submodules, Edit / Write / NotebookEdit and the git commands that move it or record work
+on it (`switch`/`checkout` to another branch, branch creation or rename, `commit`, `merge`,
+`rebase`, `cherry-pick`, `reset`, `stash`, `revert`, `am`, `worktree add`). Claude is told to
+call `EnterWorktree` with a `feature/…` or `fix/…` name. Shell writes (`sed -i`, `>`) are
+not caught.
+
+### Other repositories
+
+The hook calls `wt-create --cwd "${cwd}" "${name}"`, with no restrictive flags:
 
 - Branch is auto-created if it doesn't exist (no `--no-create`)
 - `.envrc` is auto-generated from the main worktree (no `--no-envrc`)
 - Ignored `.env` files are copied from the main worktree
 
-Unlike the shell `wt` function, Claude Code calls `wt-create` directly — there is no tmux session and no dependency installation, since Claude Code doesn't need either.
+Unlike the shell `wt` function, there is no tmux session and no dependency installation. The
+worktree path is returned via stdout for Claude Code to use as its working directory.
 
-The worktree path is returned via stdout for Claude Code to use as its working directory.
-
-### Removal (`WorktreeRemove` hook)
-
-When Claude Code is done, the hook calls:
-
-```bash
-wt-remove --force "${worktree_path}"
-```
-
-This force-deletes the worktree and the local branch. Errors are silently ignored to avoid blocking Claude Code cleanup.
+On removal it calls `wt-remove --force "${worktree_path}"`, which force-deletes the worktree
+and the local branch. Errors are silently ignored to avoid blocking Claude Code cleanup.
 
 ## Tips
 
