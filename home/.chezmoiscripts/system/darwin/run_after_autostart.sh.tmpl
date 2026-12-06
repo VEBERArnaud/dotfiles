@@ -54,16 +54,20 @@ if [[ -n "${lasso_app}" ]]; then
     lasso_login_paths="$(osascript -e 'tell application "System Events" to get the path of every login item' 2>/dev/null || true)"
     lasso_registered=false
     lasso_old_path=""
-    IFS=',' read -ra lasso_paths <<< "${lasso_login_paths}"
-    for lasso_path in "${lasso_paths[@]}"; do
-        lasso_path="${lasso_path# }"
-        [[ -z "${lasso_path}" ]] && continue
-        if [[ "${lasso_path}" == "${lasso_app}" ]]; then
-            lasso_registered=true
-        elif [[ "${lasso_path}" == */Lasso.app ]]; then
-            lasso_old_path="${lasso_path}"
-        fi
-    done
+    # No login item (or System Events refused): empty output, and an empty
+    # array is "unbound" for set -u in macOS bash 3.2
+    if [[ -n "${lasso_login_paths}" ]]; then
+        IFS=',' read -ra lasso_paths <<< "${lasso_login_paths}"
+        for lasso_path in "${lasso_paths[@]}"; do
+            lasso_path="${lasso_path# }"
+            [[ -z "${lasso_path}" ]] && continue
+            if [[ "${lasso_path}" == "${lasso_app}" ]]; then
+                lasso_registered=true
+            elif [[ "${lasso_path}" == */Lasso.app ]]; then
+                lasso_old_path="${lasso_path}"
+            fi
+        done
+    fi
 
     if [[ "${lasso_registered}" == true ]]; then
         log_info "Lasso already starts at login"
@@ -97,16 +101,20 @@ fi
 dmc_login_paths="$(osascript -e 'tell application "System Events" to get the path of every login item' 2>/dev/null || true)"
 dmc_registered=false
 dmc_old_path=""
-IFS=',' read -ra dmc_paths <<< "${dmc_login_paths}"
-for dmc_path in "${dmc_paths[@]}"; do
-    dmc_path="${dmc_path# }"
-    [[ -z "${dmc_path}" ]] && continue
-    if [[ "${dmc_path}" == "/Applications/DMC.app" ]]; then
-        dmc_registered=true
-    elif [[ "${dmc_path}" == */DMC.app ]]; then
-        dmc_old_path="${dmc_path}"
-    fi
-done
+# No login item (or System Events refused): empty output, and an empty
+# array is "unbound" for set -u in macOS bash 3.2
+if [[ -n "${dmc_login_paths}" ]]; then
+    IFS=',' read -ra dmc_paths <<< "${dmc_login_paths}"
+    for dmc_path in "${dmc_paths[@]}"; do
+        dmc_path="${dmc_path# }"
+        [[ -z "${dmc_path}" ]] && continue
+        if [[ "${dmc_path}" == "/Applications/DMC.app" ]]; then
+            dmc_registered=true
+        elif [[ "${dmc_path}" == */DMC.app ]]; then
+            dmc_old_path="${dmc_path}"
+        fi
+    done
+fi
 
 if [[ "${dmc_registered}" == true ]]; then
     log_info "DMC.app already starts at login"

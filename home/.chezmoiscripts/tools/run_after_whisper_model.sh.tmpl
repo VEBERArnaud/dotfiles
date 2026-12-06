@@ -18,35 +18,51 @@ MODEL_NAME="ggml-medium.bin"
 MODEL_URL="https://huggingface.co/ggerganov/whisper.cpp/resolve/main/${MODEL_NAME}"
 MODEL_SHA256_URL="https://huggingface.co/api/models/ggerganov/whisper.cpp/tree/main"
 
+MIN_SIZE=1073741824 # the medium model is ~1.5 GiB
+MODEL_PART="${MODEL_FILE}.part"
+
+file_size() {
+    stat -f%z "$1" 2>/dev/null || stat -c%s "$1" 2>/dev/null || echo 0
+}
+
 # Create model directory
 mkdir -p "${MODEL_DIR}"
+
+# A model left by an earlier failed download (written in place) is too small:
+# remove it so it is downloaded again
+if [[ -f "${MODEL_FILE}" && "$(file_size "${MODEL_FILE}")" -lt "${MIN_SIZE}" ]]; then
+    log_warn "Removing an incomplete model ($(file_size "${MODEL_FILE}") bytes)"
+    rm -f "${MODEL_FILE}"
+fi
 
 # Download medium model if not present
 if [[ -f "${MODEL_FILE}" ]]; then
     log_success "Whisper medium model already downloaded"
 else
+    # Download next to the model, only a validated file takes its name
+    rm -f "${MODEL_PART}"
+    trap 'rm -f "${MODEL_PART}"' EXIT
+
     # Fetch expected checksum from HuggingFace API
     log_info "Fetching expected checksum from HuggingFace..."
-    expected_sha256=$(curl -sL "${MODEL_SHA256_URL}" | jq -r ".[] | select(.path == \"${MODEL_NAME}\") | .lfs.oid // empty" 2>/dev/null || true)
+    expected_sha256=$(curl -fsL "${MODEL_SHA256_URL}" | jq -r ".[] | select(.path == \"${MODEL_NAME}\") | .lfs.oid // empty" 2>/dev/null || true)
 
     log_info "Downloading whisper medium model (~1.5 GiB)..."
-    retry curl -L --progress-bar -o "${MODEL_FILE}" "${MODEL_URL}"
+    retry curl -fL --progress-bar -o "${MODEL_PART}" "${MODEL_URL}"
 
     # Verify file size (should be > 1 GiB)
-    file_size=$(stat -f%z "${MODEL_FILE}" 2>/dev/null || stat -c%s "${MODEL_FILE}" 2>/dev/null)
-    if [[ "${file_size}" -lt 1073741824 ]]; then
-        log_error "Downloaded model is too small (${file_size} bytes). Expected > 1 GiB."
-        rm -f "${MODEL_FILE}"
+    size="$(file_size "${MODEL_PART}")"
+    if [[ "${size}" -lt "${MIN_SIZE}" ]]; then
+        log_error "Downloaded model is too small (${size} bytes). Expected > 1 GiB."
         exit 1
     fi
 
     # Verify SHA256 checksum
     if [[ -n "${expected_sha256}" ]]; then
         log_info "Verifying checksum..."
-        actual_sha256=$(shasum -a 256 "${MODEL_FILE}" | awk '{print $1}')
+        actual_sha256=$(shasum -a 256 "${MODEL_PART}" | awk '{print $1}')
         if [[ "${actual_sha256}" != "${expected_sha256}" ]]; then
             log_error "Checksum mismatch: expected ${expected_sha256}, got ${actual_sha256}"
-            rm -f "${MODEL_FILE}"
             exit 1
         fi
         log_success "Checksum verified"
@@ -54,7 +70,8 @@ else
         log_warn "Could not fetch expected checksum — skipping verification"
     fi
 
-    log_success "Whisper medium model downloaded (${file_size} bytes)"
+    mv -f "${MODEL_PART}" "${MODEL_FILE}"
+    log_success "Whisper medium model downloaded (${size} bytes)"
 fi
 
 {{- end -}}

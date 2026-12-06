@@ -48,7 +48,7 @@ fi
 # the default route goes through another interface, never cutting the network
 wifi_device="$(networksetup -listallhardwareports | awk '/^Hardware Port: Wi-Fi/ { getline; print $2 }')"
 default_interface="$(route -n get default 2>/dev/null | awk '/interface:/ { print $2 }')"
-if [[ -n "${wifi_device}" ]] && networksetup -getairportpower "${wifi_device}" | grep -q ': On$'; then
+if [[ -n "${wifi_device}" ]] && grep -q ': On$' <<< "$(networksetup -getairportpower "${wifi_device}")"; then
     if [[ -n "${default_interface}" && "${default_interface}" != "${wifi_device}" ]]; then
         log_info "Turning Wi-Fi off (wired through ${default_interface})..."
         networksetup -setairportpower "${wifi_device}" off \
