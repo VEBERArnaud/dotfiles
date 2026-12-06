@@ -12,11 +12,12 @@ This is a personal dotfiles repository managed by [chezmoi](https://www.chezmoi.
 dotfiles/
 ├── .chezmoiroot              # Points to "home" as source directory
 ├── .chezmoiversion           # Requires chezmoi 2.70.0+
-├── .github/workflows/        # CI validation (shellcheck, templates, linting)
+├── .github/workflows/        # CI validation (templates per profile, shellcheck, linting, DMC.app tests)
+├── lefthook.yml              # Local quality gates, same checks as CI (tests/lint.sh)
 ├── docs/dmc-host.md          # DMC host operations (instance, launch agents, upgrade, migration, menu bar app)
+├── tests/lint.sh             # Checks shared by CI and lefthook (mock data of each profile)
 ├── tests/dmc-app.sh          # Offline tests of the DMC.app install (stubbed gh/op/osascript, temp /Applications)
 ├── .agents/skills/           # Project skills (source, shared by Claude Code and Codex)
-│   ├── dotfiles/             # /dotfiles skill
 │   └── brew-add/             # /brew-add skill
 ├── .claude/                  # Project-scoped Claude Code config
 │   ├── rules/chezmoi.md      # Chezmoi conventions for this repo
@@ -241,6 +242,9 @@ chezmoi execute-template '{{ .is_mac }}'
 
 # Test the DMC.app install script (touches nothing outside a temp dir)
 tests/dmc-app.sh
+
+# Run a CI check locally (profile: veberarnaud, emmett, dmc or all)
+tests/lint.sh templates all
 ```
 
 ## Local Overrides
@@ -263,13 +267,13 @@ Managed via `.chezmoiexternal.toml` with 720h (30 day) refresh for non-pinned:
 
 ## CI/CD
 
-GitHub Actions workflow validates on every push:
+`.github/workflows/lint.yml` runs on pushes to `main` and on pull requests; every check goes through `tests/lint.sh`, which `lefthook.yml` runs too:
 
-- Template rendering (all `.tmpl` files)
-- ShellCheck for all shell scripts
-- TOML validation (taplo)
-- YAML validation (yamllint)
-- Vimscript validation (vim-vint)
+- Profile matrix (`veberarnaud`, `emmett`, `dmc`, mock data in `tests/lint.sh`): renders every template (`chezmoi diff`), shellcheck on every sh/bash file (rendered script templates, bash `modify_*`, `dot_local/bin`, `dot_claude/scripts`, `tests/*.sh`), `zsh -n` on the zsh files (`dot_z*`, `.zprofile.d`, `.zshenv.d`, `dot_aliases`), vint on the rendered vimrc
+- TOML (taplo) and YAML (yamllint, relaxed) on the whole repository
+- macOS job: `tests/dmc-app.sh`
+
+chezmoi renders from the checkout being tested (worktrees included) with a throwaway config and state, never the user's config; `CI=1` makes `.chezmoiignore` skip the files rendered from 1Password, and an `op` stub fails any call left. Lefthook: `pre-commit` checks the staged files (shell, vint, taplo, yamllint), `pre-push` runs every CI check for all profiles except `tests/dmc-app.sh`. The tools come from the Homebrew script (`chezmoi`, `shellcheck`, `taplo`, `vint`, `yamllint`, `zsh`).
 
 ## Adding New Packages
 

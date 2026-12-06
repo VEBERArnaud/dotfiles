@@ -25,6 +25,22 @@ REAL_HOME="${HOME}"
 WORK="$(mktemp -d)"
 trap 'command rm -rf "${WORK}"' EXIT
 
+# Own config, every host flag false: each render passes the flags it needs,
+# and the user's chezmoi config is never read (CI has none)
+CONFIG="${WORK}/chezmoi.toml"
+{
+    echo '[data]'
+    for flag in is_mac is_linux is_windows is_unix is_apple_silicon \
+        user_dmc user_emmett user_veberarnaud \
+        project_personal project_dmc project_emmett project_vbr_tech project_eurosport project_mega_lap \
+        has_elgato has_insta360 has_scanner has_ssh_key \
+        with_android with_aws with_consul with_docker with_javascript with_nomad with_packer with_terraform with_rust with_swift; do
+        echo "  ${flag} = false"
+    done
+    echo '[warnings]'
+    echo '  configFileTemplateHasChanged = false'
+} > "${CONFIG}"
+
 pass=0
 fail=0
 
@@ -45,7 +61,7 @@ assert_lacks() { # file pattern label
 }
 
 render() { # template override-json
-    chezmoi --source "${SRC}" execute-template --override-data "$2" < "$1"
+    chezmoi --config "${CONFIG}" --source "${SRC}" execute-template --override-data "$2" < "$1"
 }
 
 # --- fixtures ---------------------------------------------------------------
@@ -192,15 +208,15 @@ app_version() {
 leftovers() { find "${APPS}" -mindepth 1 -maxdepth 1 ! -name DMC.app -exec basename {} \;; }
 
 echo "AC1 pinned data"
-assert_eq "${PINNED_VERSION}" "$(chezmoi --source "${SRC}" execute-template '{{ .dmc.app.version }}')" "dmc.app.version is exposed"
-assert_eq "64" "$(chezmoi --source "${SRC}" execute-template '{{ .dmc.app.sha256 }}' | tr -d '\n' | wc -c | tr -d ' ')" "dmc.app.sha256 is 64 hex chars"
-assert_eq "yes" "$(chezmoi --source "${SRC}" execute-template '{{ .dmc.app.sha256 }}' | grep -qE '^[0-9a-f]{64}$' && echo yes || echo no)" "dmc.app.sha256 is lowercase hex"
+assert_eq "${PINNED_VERSION}" "$(chezmoi --config "${CONFIG}" --source "${SRC}" execute-template '{{ .dmc.app.version }}')" "dmc.app.version is exposed"
+assert_eq "64" "$(chezmoi --config "${CONFIG}" --source "${SRC}" execute-template '{{ .dmc.app.sha256 }}' | tr -d '\n' | wc -c | tr -d ' ')" "dmc.app.sha256 is 64 hex chars"
+assert_eq "yes" "$(grep -qE '^[0-9a-f]{64}$' <<<"$(chezmoi --config "${CONFIG}" --source "${SRC}" execute-template '{{ .dmc.app.sha256 }}')" && echo yes || echo no)" "dmc.app.sha256 is lowercase hex"
 
 echo "AC2 template gating and rerun"
 G='{"is_mac":true,"is_apple_silicon":true,"user_veberarnaud":true}'
 render "${TMPL}" "${G}" > "${WORK}/gated.sh"
 if [[ -s "${WORK}/gated.sh" ]]; then ok "gated host renders a script"; else ko "gated host renders a script"; fi
-assert_has "${WORK}/gated.sh" "$(chezmoi --source "${SRC}" execute-template '{{ .dmc.app.sha256 }}')" "script embeds the pinned sha256"
+assert_has "${WORK}/gated.sh" "$(chezmoi --config "${CONFIG}" --source "${SRC}" execute-template '{{ .dmc.app.sha256 }}')" "script embeds the pinned sha256"
 assert_has "${WORK}/gated.sh" "readonly VERSION=\"${PINNED_VERSION}\"" "script embeds the pinned version"
 for off in '{"user_veberarnaud":false}' '{"is_apple_silicon":false}' '{"is_mac":false}' '{"user_veberarnaud":false,"user_dmc":true}'; do
     n="$(render "${TMPL}" "${off}" | tr -d '[:space:]' | wc -c | tr -d ' ')"
@@ -334,7 +350,8 @@ assert_eq "${VERSION}" "$(app_version)" "baseURL skipped: install still happens"
 echo "AC13 no Keychain access"
 OP_URL="https://dmc.example.invalid" run_case
 assert_lacks "${T}/calls.log" "security" "security never called"
-if grep -nE '(^|[^a-z_])security (add|find|delete|import|unlock)|SecItem|keychain' "${WORK}/gated.sh" | grep -v '^[0-9]*:#' | grep -qv 'Keychain access once'; then
+keychain_hits="$(grep -nE '(^|[^a-z_])security (add|find|delete|import|unlock)|SecItem|keychain' "${WORK}/gated.sh" | grep -v '^[0-9]*:#' | grep -v 'Keychain access once' || true)"
+if [[ -n "${keychain_hits}" ]]; then
     ko "script has no Keychain command"
 else
     ok "script has no Keychain command"
@@ -342,14 +359,13 @@ fi
 assert_eq "0" "$(grep -cE 'https?://' "${WORK}/gated.sh")" "no URL hard-coded in the rendered script"
 
 echo "AC12 login item block"
-for f in "${AUTOSTART}"; do
-    n="$(render "${f}" '{"is_mac":true,"is_apple_silicon":true,"user_veberarnaud":true}' | grep -c 'DMC' || true)"
-    if [[ "${n}" -gt 0 ]]; then ok "gated host: autostart has a DMC block"; else ko "gated host: autostart has a DMC block"; fi
-    n="$(render "${f}" '{"is_mac":true,"is_apple_silicon":true,"user_veberarnaud":false}' | grep -c 'DMC' || true)"
-    assert_eq "0" "${n}" "non-gated host: autostart has no DMC block"
-    n="$(render "${f}" '{"is_mac":true,"is_apple_silicon":false,"user_veberarnaud":true}' | grep -c 'DMC' || true)"
-    assert_eq "0" "${n}" "Intel host: autostart has no DMC block"
-done
+f="${AUTOSTART}"
+n="$(render "${f}" '{"is_mac":true,"is_apple_silicon":true,"user_veberarnaud":true}' | grep -c 'DMC' || true)"
+if [[ "${n}" -gt 0 ]]; then ok "gated host: autostart has a DMC block"; else ko "gated host: autostart has a DMC block"; fi
+n="$(render "${f}" '{"is_mac":true,"is_apple_silicon":true,"user_veberarnaud":false}' | grep -c 'DMC' || true)"
+assert_eq "0" "${n}" "non-gated host: autostart has no DMC block"
+n="$(render "${f}" '{"is_mac":true,"is_apple_silicon":false,"user_veberarnaud":true}' | grep -c 'DMC' || true)"
+assert_eq "0" "${n}" "Intel host: autostart has no DMC block"
 assert_has "${AUTOSTART}" 'make login item at end with properties {path:"/Applications/DMC.app"' "adds a login item with the app path"
 assert_has "${AUTOSTART}" 'get the path of every login item' "checks existing login items by path first (idempotent)"
 assert_has "${AUTOSTART}" 'delete (every login item whose path is' "replaces a login item pointing at another path"
@@ -424,7 +440,7 @@ render "${VERIFY}" '{"is_mac":true,"is_apple_silicon":true,"user_veberarnaud":tr
 assert_has "${WORK}/verify.sh" 'Print :CFBundleShortVersionString' "gated: reads the installed version"
 assert_has "${WORK}/verify.sh" 'is missing' "gated: warns when missing"
 assert_has "${WORK}/verify.sh" 'pinned version is' "gated: warns on a version mismatch"
-if awk '/Checking DMC.app/,/External dependencies/' "${WORK}/verify.sh" | grep -q 'errors='; then
+if grep -q 'errors=' <<<"$(awk '/Checking DMC.app/,/External dependencies/' "${WORK}/verify.sh")"; then
     ko "verify: DMC.app check never increments errors"
 else
     ok "verify: DMC.app check never increments errors"
