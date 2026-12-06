@@ -23,12 +23,10 @@ Vim is configured via `home/dot_vimrc.tmpl` with [vim-plug](https://github.com/j
 | `jremmen/vim-ripgrep`            | Ripgrep integration (`:Rg`)                   |
 | `junegunn/fzf`                   | Fuzzy finder (`:FZF`)                         |
 | `junegunn/limelight.vim`         | Focused editing (dims surrounding paragraphs) |
-| `MarcWeber/vim-addon-mw-utils`   | Utility library (dependency)                  |
 | `mg979/vim-visual-multi`         | Multiple cursor editing                       |
 | `ntpeters/vim-better-whitespace` | Highlight trailing whitespace                 |
 | `othree/html5.vim`               | HTML5 syntax and completion                   |
 | `SirVer/ultisnips`               | Snippet engine                                |
-| `tomtom/tlib_vim`                | Utility library (dependency)                  |
 | `tpope/vim-fugitive`             | Git wrapper (`:Git`, `:Gblame`, etc.)         |
 | `tpope/vim-git`                  | Git file types                                |
 | `tpope/vim-liquid`               | Liquid template syntax                        |
@@ -53,10 +51,10 @@ Vim is configured via `home/dot_vimrc.tmpl` with [vim-plug](https://github.com/j
 | Color scheme    | SpacegrayEighties                              | Dark theme                            |
 | Tab size        | 2 spaces                                       | Expand tabs to spaces                 |
 | Color column    | 120                                            | Visual ruler at column 120            |
-| Line numbers    | Relative (normal mode), absolute (insert mode) | Auto-toggles                          |
+| Line numbers    | Relative (normal mode), absolute (insert mode) | `relativenumber` off in insert mode   |
 | Font            | Hack 14pt                                      | Powerline-compatible                  |
-| Persistent undo | `~/.vimundo`                                   | Undo history survives restart         |
-| Swap files      | `~/.vimswap//`                                 | Centralized, not in working directory |
+| Persistent undo | `~/.vimundo`                                   | Undo history survives restart (directory created by chezmoi, mode 700) |
+| Swap files      | `~/.vimswap//`                                 | Centralized, not in working directory (directory created by chezmoi, mode 700) |
 
 ## Key Bindings
 
@@ -67,7 +65,7 @@ Vim is configured via `home/dot_vimrc.tmpl` with [vim-plug](https://github.com/j
 | `<leader><space>` | Normal | Clear search highlight         |
 | `<leader>a`       | Normal | Open ripgrep search (`:Rg`)    |
 | `<leader>f`       | Normal | Open fzf (`:FZF`)              |
-| `<leader>n`       | Normal | Toggle relative/absolute lines |
+| `<leader>n`       | Normal | Toggle relative line numbers   |
 | `<leader>p`       | Normal | Toggle paste mode              |
 | `Ctrl-N`          | Normal | Select next occurrence (vim-visual-multi) |
 | `Ctrl-J/K/L/H`    | Normal | Navigate splits                |

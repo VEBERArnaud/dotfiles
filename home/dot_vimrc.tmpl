@@ -15,12 +15,10 @@ Plug 'jiangmiao/auto-pairs'
 Plug 'jremmen/vim-ripgrep'
 Plug 'junegunn/fzf'
 Plug 'junegunn/limelight.vim'
-Plug 'MarcWeber/vim-addon-mw-utils'
 Plug 'mg979/vim-visual-multi'
 Plug 'ntpeters/vim-better-whitespace'
 Plug 'othree/html5.vim'
 Plug 'SirVer/ultisnips'
-Plug 'tomtom/tlib_vim'
 Plug 'tpope/vim-fugitive'
 Plug 'tpope/vim-git'
 Plug 'tpope/vim-liquid'
@@ -92,8 +90,6 @@ set undodir=~/.vimundo            " Do not add ~un files everywhere I go
 if &term == 'screen'
   set t_ts=k
   set t_fs=\
-elseif &term == 'screen' || &term == 'xterm'
-  set title
 endif
 
 set guifont=Hack:h14
@@ -107,9 +103,6 @@ colorscheme SpacegrayEighties
 if exists('+colorcolumn')
   set colorcolumn=120
 endif
-
-" always show the status line
-set laststatus=2
 
 " airline/tmuxline integration
 let g:airline#extensions#tabline#enabled = 1
@@ -147,25 +140,6 @@ let g:ale_fixers = {
 " Enable auto terraform fmt on save
 let g:terraform_fmt_on_save = 1
 
-" CtrlP settings
-let g:ctrlp_match_window = 'bottom,order:ttb'
-let g:ctrlp_switch_buffer = 0
-let g:ctrlp_working_path_mode = 0
-let g:ctrlp_user_command = 'rg --files --hidden --glob "!.git" %s'
-
-" Limeligth + Goyo integration
-autocmd User GoyoEnter Limelight
-autocmd User GoyoLeave Limelight!
-
-" Line number
-function! NumberToggle()
-  if(&relativenumber == 1)
-    set number
-  else
-    set relativenumber
-  endif
-endfunc
-
 augroup vimrcEx
   autocmd!
 
@@ -193,8 +167,8 @@ augroup vimrcEx
 
   " Let's tell Vim to automatically use absolute line numbers when we're in
   " insert mode and relative numbers when we're in normal mode
-  autocmd InsertEnter * :set number
-  autocmd InsertLeave * :set relativenumber
+  autocmd InsertEnter * setlocal norelativenumber
+  autocmd InsertLeave * setlocal relativenumber
 augroup END
 
 " Key Bindings
@@ -212,7 +186,7 @@ nnoremap <silent> <leader>f :FZF<CR>
 
 " Toggle relative line numbers
 " (<C-n> is claimed by vim-visual-multi's Find Under)
-nnoremap <leader>n :call NumberToggle()<CR>
+nnoremap <leader>n :set relativenumber!<CR>
 
 " toggle to paste mode
 nnoremap <silent> <leader>p :set paste!<CR>
