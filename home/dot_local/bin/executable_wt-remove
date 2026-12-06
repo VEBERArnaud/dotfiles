@@ -49,12 +49,11 @@ wt_path=$(cd "${wt_path}" && pwd)
 
 branch=$(git -C "${wt_path}" rev-parse --abbrev-ref HEAD 2>/dev/null || true)
 
-# Resolve main repo from the worktree .git file
+# Resolve main repo: the common git dir of a linked worktree is <main-repo>/.git
 main_repo=""
 if [[ -f "${wt_path}/.git" ]]; then
-    gitdir=$(cat "${wt_path}/.git" | sed 's/^gitdir: //')
-    # gitdir points to <main-repo>/.git/worktrees/<name>
-    main_repo=$(cd "${wt_path}" && cd "${gitdir}/../.." && pwd)
+    common_dir=$(git -C "${wt_path}" rev-parse --path-format=absolute --git-common-dir 2>/dev/null || true)
+    [[ -z "${common_dir}" ]] || main_repo=$(dirname "${common_dir}")
 fi
 
 #######################################
