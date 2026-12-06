@@ -6,22 +6,15 @@ SSH keys and GPG keys are managed through 1Password, avoiding manual key distrib
 
 The SSH config is deployed from `home/dot_ssh/config.tmpl` to `~/.ssh/config`.
 
-### Host-Specific Settings
-
-Ed25519 keys are configured for SCM providers:
-
-| Host            | Key                 | Keychain | AddKeysToAgent |
-| --------------- | ------------------- | -------- | -------------- |
-| `github.com`    | `~/.ssh/id_ed25519` | Yes      | Yes            |
-| `gitlab.com`    | `~/.ssh/id_ed25519` | Yes      | Yes            |
-| `bitbucket.org` | `~/.ssh/id_ed25519` | Yes      | Yes            |
-
 ### Global Settings (`Host *`)
+
+Every host, SCM providers included, uses the same settings:
 
 | Setting               | Value               | Description                                |
 | --------------------- | ------------------- | ------------------------------------------ |
 | `AddKeysToAgent`      | `yes`               | Auto-add keys to ssh-agent on first use    |
 | `UseKeychain`         | `yes`               | Store passphrases in macOS Keychain        |
+| `IdentityFile`        | `~/.ssh/id_ed25519` | Ed25519 key from 1Password                 |
 | `ServerAliveInterval` | `300`               | Send keepalive every 5 minutes             |
 | `ServerAliveCountMax` | `2`                 | Disconnect after 2 missed keepalives       |
 | `ControlMaster`       | `auto`              | Reuse existing connections                 |
