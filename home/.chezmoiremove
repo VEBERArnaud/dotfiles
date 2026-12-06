@@ -12,7 +12,9 @@
 .zprofile.d/40-direnv.sh
 .zprofile.d/42-zoxide.sh
 
-# sshrc and install.d scripts
-.install.d
+# sshrc and install.d scripts: only the files chezmoi deployed, so anything
+# added by hand stays (the then empty directories are left in place)
+.install.d/dns
+.install.d/http_proxy
 .sshrc
-.sshrc.d
+.sshrc.d/.aliases
