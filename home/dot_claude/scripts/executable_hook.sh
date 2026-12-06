@@ -13,18 +13,27 @@ else
     input=$(cat)
 fi
 
-# One jq call for every field a handler reads; @sh quotes each value
+# One jq call for every field a handler reads; @sh quotes each value, and
+# every value is coerced to a string (null: empty, other types: their JSON).
+# Invalid input (truncated JSON, not an object) is reported on stderr and the
+# hook exits 0 without a decision: a parsing error must not block the session.
 hook_event="" hook_cwd="" tool_name="" tool_command="" tool_file_path=""
 worktree_name="" worktree_path=""
-eval "$(jq -r '@sh "
-hook_event=\(.hook_event_name // "")
-hook_cwd=\(.cwd // "")
-tool_name=\(.tool_name // "")
-tool_command=\(.tool_input.command // "")
-tool_file_path=\(.tool_input.file_path // .tool_input.notebook_path // "")
-worktree_name=\(.name // "")
-worktree_path=\(.worktree_path // "")
-"' <<< "${input}")"
+if ! fields=$(jq -r 'def s: if . == null then "" elif type == "string" then . else tojson end;
+    if type != "object" then error("hook input is not a JSON object") else . end
+    | @sh "
+hook_event=\(.hook_event_name | s)
+hook_cwd=\(.cwd | s)
+tool_name=\(.tool_name | s)
+tool_command=\(.tool_input.command? | s)
+tool_file_path=\(.tool_input.file_path? // .tool_input.notebook_path? | s)
+worktree_name=\(.name | s)
+worktree_path=\(.worktree_path | s)
+"' <<< "${input}" 2>&1); then
+    echo "hook.sh: cannot parse the hook input, no decision taken: ${fields}" >&2
+    exit 0
+fi
+eval "${fields}"
 
 #######################################
 # Lefthook quality gates
@@ -164,6 +173,58 @@ main_checkout_reason() {
     echo "This is the main checkout of a repository Orca manages: it stays on its default branch and agents do not change it. Call EnterWorktree first with name \"feature/<topic>\" or \"fix/<topic>\" (it creates an Orca workspace on that branch), then do the work there."
 }
 
+# Reading git commands out of a shell command line.
+#
+# Best effort, not a shell parser: a few simple rules catch the usual ways an
+# agent writes a command. git's own hooks (lefthook install) remain the real
+# gate; this only catches what they would not see, or would see too late.
+#   - comments are dropped: an unquoted # at word start, to the end of line
+#   - the string argument of bash -c / sh -c / zsh -c is read as a command too
+#   - git's global options (-C <dir>, -c <key=val>, --git-dir=, --work-tree=)
+#     are skipped to find the subcommand
+
+# The command without its comments, followed by the string argument of every
+# bash -c / sh -c / zsh -c it runs, one per line
+shell_commands() {
+    local text
+    # Quote state is kept across lines, so a # inside a multi-line quoted
+    # string (a commit message) is not taken for a comment
+    text=$(awk '
+        { out = ""; prev = " "
+          for (i = 1; i <= length($0); i++) {
+              c = substr($0, i, 1)
+              if (q != "") { if (c == q) q = "" }
+              else if (c == "\"" || c == "\047") q = c
+              else if (c == "#" && prev ~ /[[:space:];&|(]/) break
+              out = out c; prev = c
+          }
+          print out }' <<< "${1}")
+    printf '%s\n' "${text}"
+    grep -oE "(^|[^[:alnum:]_])(ba|z)?sh[[:space:]]+-[a-z]*c[[:space:]]+(\"[^\"]*\"|'[^']*')" <<< "${text}" \
+        | sed -E "s/^.*sh[[:space:]]+-[a-z]*c[[:space:]]+[\"']//; s/[\"']\$//" || true
+}
+
+# Skips git's global options in words[] (git at index 0): sets git_sub_index
+# to the subcommand's index and git_target to the -C directory (else the hook
+# cwd)
+git_globals() {
+    git_sub_index=1
+    git_target="${hook_cwd}"
+    while [[ "${words[git_sub_index]:-}" == -* ]]; do
+        case "${words[git_sub_index]}" in
+            -C)
+                git_target="${words[git_sub_index + 1]:-}"
+                [[ "${git_target}" == /* ]] || git_target="${hook_cwd}/${git_target}"
+                git_sub_index=$((git_sub_index + 2)) ;;
+            -c|--git-dir|--work-tree|--namespace|--exec-path)
+                git_sub_index=$((git_sub_index + 2)) ;;
+            *)
+                # --git-dir=..., --work-tree=..., --no-pager, -P...
+                git_sub_index=$((git_sub_index + 1)) ;;
+        esac
+    done
+}
+
 # Every git invocation of a shell command, one per line, cut at ; & | and
 # line ends: git in command position (line start or after ; & | ( and env
 # assignments), without what precedes it
@@ -175,22 +236,13 @@ git_invocations() {
 # git commands that move a checkout off its default branch or record work on
 # it. Prints the directory each one targets (-C, else the hook cwd).
 git_write_targets() {
-    local line words target sub default i
+    local line words target sub default git_sub_index git_target
     while IFS= read -r line; do
         read -ra words <<< "${line}"
-        target="${hook_cwd}"
-        i=1
-        while [[ "${words[i]:-}" == -* ]]; do
-            if [[ "${words[i]}" == "-C" ]]; then
-                target="${words[i + 1]:-}"
-                [[ "${target}" == /* ]] || target="${hook_cwd}/${target}"
-                i=$((i + 2))
-            else
-                i=$((i + 1))
-            fi
-        done
-        sub="${words[i]:-}"
-        local args=("${words[@]:i+1}")
+        git_globals
+        target="${git_target}"
+        sub="${words[git_sub_index]:-}"
+        local args=("${words[@]:git_sub_index+1}")
         case "${sub}" in
             commit|merge|rebase|cherry-pick|reset|revert|am)
                 echo "${target}" ;;
@@ -210,25 +262,19 @@ git_write_targets() {
                 default=$(git -C "${target}" symbolic-ref --short refs/remotes/origin/HEAD 2>/dev/null || echo origin/main)
                 [[ "${args[*]:-}" == "${default#origin/}" ]] || echo "${target}" ;;
         esac
-    done < <(git_invocations "${1}")
+    done < <(git_invocations "$(shell_commands "${1}")")
 }
 
 # The arguments of every git commit a shell command runs, one commit per
 # line. Quoted strings are blanked first: a message mentioning a flag, or
 # holding a ; or &&, is not read as part of the command.
 git_commit_args() {
-    local stripped line words i
-    stripped=$(sed -E "s/\"[^\"]*\"/Q/g; s/'[^']*'/Q/g" <<< "${1}")
+    local stripped line words git_sub_index git_target
+    stripped=$(shell_commands "${1}" | sed -E "s/\"[^\"]*\"/Q/g; s/'[^']*'/Q/g")
     while IFS= read -r line; do
         read -ra words <<< "${line}"
-        i=1
-        while [[ "${words[i]:-}" == -* ]]; do
-            case "${words[i]}" in
-                -C|-c) i=$((i + 2)) ;;
-                *) i=$((i + 1)) ;;
-            esac
-        done
-        [[ "${words[i]:-}" == "commit" ]] && echo "commit ${words[*]:i+1}"
+        git_globals
+        [[ "${words[git_sub_index]:-}" == "commit" ]] && echo "commit ${words[*]:git_sub_index+1}"
     done < <(git_invocations "${stripped}")
     return 0
 }
