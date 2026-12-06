@@ -1,0 +1,26 @@
+{{- if and .is_mac .user_veberarnaud -}}
+#!/bin/bash
+
+set -euo pipefail
+
+# Include common functions
+{{ template "common.tmpl" . }}
+
+if ! check_command orca; then
+    log_warn "Orca CLI not found. Skipping Orca skills installation."
+    exit 0
+fi
+
+# Install the bundled skills, or bring them to the version this Orca build
+# ships: same planner as `orca skills update`, a no-op when already current.
+# Sources go to ~/.agents/skills/<name>, Orca links them into
+# ~/.claude/skills/; Codex reads the shared folder, and chezmoi adds the
+# ~/.codex/skills/ links (dot_codex/skills/symlink_*.tmpl).
+log_info "Installing Orca skills..."
+if orca skills install --skill orchestration --skill orca-cli --agent claude,codex; then
+    log_success "Orca skills up to date"
+else
+    log_warn "Failed to install Orca skills (copies with local changes are skipped, see above)"
+fi
+
+{{- end -}}

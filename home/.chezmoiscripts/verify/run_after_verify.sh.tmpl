@@ -203,6 +203,15 @@ check_dir "${HOME}/.claude/rules" || errors=$((errors + 1))
 check_dir "${HOME}/.agents/skills" || errors=$((errors + 1))
 check_dir "${HOME}/.claude/skills" || errors=$((errors + 1))
 check_file "${HOME}/.claude/scripts/hook.sh" || errors=$((errors + 1))
+{{- if .user_veberarnaud }}
+if command -v orca &>/dev/null; then
+    for skill in orchestration orca-cli; do
+        check_dir "${HOME}/.agents/skills/${skill}" || errors=$((errors + 1))
+        check_dir "${HOME}/.claude/skills/${skill}" || errors=$((errors + 1))
+        check_dir "${HOME}/.codex/skills/${skill}" || errors=$((errors + 1))
+    done
+fi
+{{- end }}
 
 # Summary
 echo ""
