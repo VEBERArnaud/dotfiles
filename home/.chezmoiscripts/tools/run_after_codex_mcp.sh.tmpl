@@ -28,6 +28,9 @@ configured_server() {
     jq -c --arg name "${1}" '.[$name] // empty' <<<"${configured}"
 }
 
+# Failed operations: the script exits non-zero at the end when any failed
+failures=0
+
 mcp_exists() {
     codex mcp get "${1}" &>/dev/null
 }
@@ -93,8 +96,13 @@ configure_server() {
 
     if [[ -n "${ok}" ]]; then
         log_success "  ${name} configured"
+    elif [[ -n "${current}" ]]; then
+        # The previous definition was removed above
+        log_error "  Failed to configure ${name}, it is no longer configured"
+        failures=$((failures + 1))
     else
         log_error "  Failed to configure ${name}"
+        failures=$((failures + 1))
     fi
 }
 
@@ -107,6 +115,7 @@ remove_server() {
         log_success "  ${name} removed"
     else
         log_error "  Failed to remove ${name}"
+        failures=$((failures + 1))
     fi
 }
 
@@ -127,6 +136,10 @@ configure_server {{ .name | squote }} {{ toJson $transport | squote }}
 {{- end }}
 {{- end }}
 
+if [[ "${failures}" -gt 0 ]]; then
+    log_error "Codex MCP servers configuration: ${failures} failure(s)"
+    exit 1
+fi
 log_success "Codex MCP servers configuration complete"
 
 {{- end -}}

@@ -30,6 +30,9 @@ configured_server() {
     jq -c --arg name "${1}" '.[$name] // empty' <<<"${configured}"
 }
 
+# Failed operations: the script exits non-zero at the end when any failed
+failures=0
+
 # 1Password is only needed by the servers whose URL lives there
 op_ready=""
 ensure_op() {
@@ -86,8 +89,15 @@ configure_server() {
 
     if claude mcp add-json "${name}" --scope user "${definition}" &>/dev/null; then
         log_success "  ${name} configured"
-    else
+        return 0
+    fi
+    failures=$((failures + 1))
+    if [[ -z "${current}" ]]; then
         log_error "  Failed to configure ${name}"
+    elif claude mcp add-json "${name}" --scope user "${current}" &>/dev/null; then
+        log_error "  Failed to configure ${name}, previous definition restored"
+    else
+        log_error "  Failed to configure ${name}, it is no longer configured"
     fi
 }
 
@@ -100,6 +110,7 @@ remove_server() {
         log_success "  ${name} removed"
     else
         log_error "  Failed to remove ${name}"
+        failures=$((failures + 1))
     fi
 }
 
@@ -123,6 +134,10 @@ configure_server {{ .name | squote }} {{ toJson $def | squote }}{{ if get . "url
 {{- end }}
 {{- end }}
 
+if [[ "${failures}" -gt 0 ]]; then
+    log_error "Claude MCP servers configuration: ${failures} failure(s)"
+    exit 1
+fi
 log_success "Claude MCP servers configuration complete"
 
 {{- end -}}
