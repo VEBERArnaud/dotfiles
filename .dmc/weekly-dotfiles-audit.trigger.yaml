@@ -23,7 +23,8 @@ triggers:
       - Plugins vim et tmux référencés dans les configs
 
       - Outils installés par les scripts `run_after` (node, rust, whisper,
-      serveurs MCP, plugins Claude)
+      serveurs MCP et plugins Claude Code et Codex, déclarés dans
+      `home/.chezmoidata/agents.toml`)
 
 
       ## Analyse

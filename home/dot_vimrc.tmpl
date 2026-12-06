@@ -47,6 +47,7 @@ call plug#end()
 
 " Settings
 set encoding=utf-8
+scriptencoding utf-8
 filetype plugin indent on         " load file type plugins + indentation
 
 set nowrap                        " don't wrap lines
@@ -87,10 +88,10 @@ set undofile                      " Persistent undo
 set undodir=~/.vimundo            " Do not add ~un files everywhere I go
 
 " Set the terminal's title
-if &term == 'screen'
+if &term ==# 'screen'
   set t_ts=k
   set t_fs=\
-elseif &term == 'xterm'
+elseif &term ==# 'xterm'
   set title
 endif
 
@@ -203,7 +204,7 @@ nnoremap <C-H> <C-W><C-H>
 " Unbind the cursor keys in insert, normal and visual modes.
 for prefix in ['i', 'n', 'v']
   for key in ['<Up>', '<Down>', '<Left>', '<Right>']
-    exe prefix . "noremap " . key . " <Nop>"
+    exe prefix . 'noremap ' . key . ' <Nop>'
   endfor
 endfor
 
@@ -220,6 +221,6 @@ set splitright
 set dir=~/.vimswap//,/var/tmp//,/tmp//,.
 
 " Local config
-if filereadable($HOME . "/.vimrc.local")
+if filereadable($HOME . '/.vimrc.local')
   source ~/.vimrc.local
 endif

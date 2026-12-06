@@ -6,113 +6,71 @@ on:
   pull_request:
     branches: [main]
 
+# Every check runs through tests/lint.sh, shared with lefthook.yml
 jobs:
-  lint:
-    name: Lint & Validate
+  profile:
+    name: Templates & scripts (${{ matrix.profile }})
     runs-on: ubuntu-latest
-    env:
-      CHEZMOI_SOURCE: ${{ github.workspace }}/home
+    strategy:
+      fail-fast: false
+      matrix:
+        # Mock data of each profile: tests/lint.sh
+        profile: [veberarnaud, emmett, dmc]
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Install chezmoi
-        run: sh -c "$(curl -fsLS get.chezmoi.io)" -- -b /usr/local/bin
-
-      - name: Initialize chezmoi with mock data
         run: |
-          mkdir -p ~/.config/chezmoi
-          cat > ~/.config/chezmoi/chezmoi.toml << EOF
-          sourceDir = "${CHEZMOI_SOURCE}"
-          [data]
-            is_mac = true
-            is_linux = false
-            is_windows = false
-            is_unix = true
-            is_apple_silicon = true
-            user_dmc = false
-            user_emmett = false
-            user_veberarnaud = true
-            project_personal = true
-            project_dmc = false
-            project_emmett = false
-            project_vbr_tech = false
-            project_eurosport = false
-            project_mega_lap = false
-            has_elgato = false
-            has_insta360 = false
-            has_scanner = false
-            has_ssh_key = false
-            with_android = true
-            with_aws = true
-            with_consul = false
-            with_docker = true
-            with_javascript = true
-            with_nomad = false
-            with_packer = false
-            with_terraform = true
-            with_rust = true
-            with_swift = true
-          EOF
-
-      - name: Validate templates
-        run: |
-          echo "Validating all templates can be rendered..."
-          chezmoi diff > /dev/null
-          echo "✓ All templates valid"
+          sh -c "$(curl -fsLS get.chezmoi.io)" -- -b "${HOME}/.local/bin"
+          echo "${HOME}/.local/bin" >> "${GITHUB_PATH}"
 
       - name: Install linters
         run: |
-          # Install taplo for TOML validation (pre-built binary)
-          curl -fsSL "https://github.com/tamasfe/taplo/releases/download/0.9.3/taplo-linux-x86_64.gz" | gunzip > /usr/local/bin/taplo
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq zsh
+          pip install --quiet vim-vint
+
+      - name: Render every template
+        run: tests/lint.sh templates ${{ matrix.profile }}
+
+      - name: Shell scripts (shellcheck, zsh -n)
+        run: tests/lint.sh shell ${{ matrix.profile }}
+
+      - name: Vimscript (vint)
+        run: tests/lint.sh vim ${{ matrix.profile }}
+
+  files:
+    name: TOML & YAML
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Install linters
+        run: |
+          curl -fsSL "https://github.com/tamasfe/taplo/releases/download/0.9.3/taplo-linux-x86_64.gz" \
+            | gunzip > /usr/local/bin/taplo
           chmod +x /usr/local/bin/taplo
-          # Install yamllint and vint
-          pip install --quiet yamllint vim-vint
+          pip install --quiet yamllint
 
-      - name: ShellCheck scripts
-        run: |
-          echo "Running shellcheck on rendered scripts..."
-          find "${CHEZMOI_SOURCE}/.chezmoiscripts" -name "*.sh.tmpl" 2>/dev/null | while read -r tmpl; do
-            echo "Checking $tmpl..."
-            # SC1091: Don't follow external sources (nvm.sh etc)
-            chezmoi execute-template < "$tmpl" | shellcheck -s bash -e SC1091 -
-          done
-          find "${CHEZMOI_SOURCE}" -name "modify_*" -print0 | while IFS= read -r -d '' file; do
-            # Skip non-bash modify scripts (the Codex one is Python)
-            head -n 1 "$file" | grep -q bash || continue
-            echo "Checking $file..."
-            case "$file" in
-              *.tmpl) chezmoi execute-template < "$file" ;;
-              *) cat "$file" ;;
-            esac | shellcheck -s bash -
-          done
-          echo "✓ All scripts pass shellcheck"
+      - name: TOML (taplo)
+        run: tests/lint.sh toml
 
-      - name: Validate TOML files
-        run: |
-          echo "Validating TOML syntax..."
-          # modify_* are chezmoi modify scripts (not TOML content)
-          find "${CHEZMOI_SOURCE}" -name "*.toml" ! -name "*.tmpl" ! -name "modify_*" 2>/dev/null | while read -r file; do
-            echo "Checking $file..."
-            taplo lint "$file"
-          done
-          echo "✓ All TOML files valid"
+      - name: YAML (yamllint)
+        run: tests/lint.sh yaml
 
-      - name: Validate YAML files
-        run: |
-          echo "Validating YAML files..."
-          find "${CHEZMOI_SOURCE}" \( -name "*.yml" -o -name "*.yaml" \) 2>/dev/null | while read -r file; do
-            echo "Checking $file..."
-            yamllint -d relaxed "$file"
-          done
-          echo "✓ All YAML files valid"
+  dmc-app:
+    name: DMC.app install tests (macOS)
+    runs-on: macos-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      - name: Validate Vimscript
+      - name: Install chezmoi
         run: |
-          echo "Validating Vimscript..."
-          if [[ -f "${CHEZMOI_SOURCE}/dot_vimrc.tmpl" ]]; then
-            echo "Checking dot_vimrc.tmpl..."
-            chezmoi execute-template < "${CHEZMOI_SOURCE}/dot_vimrc.tmpl" > /tmp/vimrc
-            vint /tmp/vimrc || true  # vint can be strict, don't fail on warnings
-          fi
-          echo "✓ Vimscript validation complete"
+          sh -c "$(curl -fsLS get.chezmoi.io)" -- -b "${HOME}/.local/bin"
+          echo "${HOME}/.local/bin" >> "${GITHUB_PATH}"
+
+      - name: Run tests/dmc-app.sh
+        run: tests/dmc-app.sh

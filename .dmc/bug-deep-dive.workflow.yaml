@@ -22,7 +22,7 @@ workflows:
           - STATUS: REPRODUCED
           - STATUS: NOT_REPRODUCIBLE
         session: investigator
-        model: claude-code/claude-opus-5
+        model: claude-thinking
         timeout: 900
         on:
           'result.contains("STATUS: REPRODUCED")': analyze-root-cause
@@ -49,7 +49,7 @@ workflows:
 
           - STATUS: DONE
         session: investigator
-        model: claude-code/claude-opus-5
+        model: claude-thinking
         timeout: 900
         then: propose-fix
       propose-fix:
@@ -63,7 +63,7 @@ workflows:
           End your response with exactly one of:
           - STATUS: DONE
         session: investigator
-        model: claude-code/claude-opus-5
+        model: claude-thinking
         timeout: 600
         then: implement-fix
       implement-fix:
@@ -75,7 +75,7 @@ workflows:
           End your response with exactly one of:
           - STATUS: DONE
         session: investigator
-        model: claude-code/claude-sonnet-5
+        model: claude-doing
         timeout: 1500
         maxIterations: 4
         onMaxIterations: failure
@@ -92,7 +92,7 @@ workflows:
 
           - STATUS: TESTS_FAIL
         session: investigator
-        model: claude-code/claude-sonnet-5
+        model: claude-doing
         timeout: 900
         maxIterations: 3
         onMaxIterations: failure
@@ -120,7 +120,7 @@ workflows:
           - STATUS: CHANGES_REQUESTED
         session: reviewer
         sessionMode: reset
-        model: claude-code/claude-opus-5
+        model: claude-thinking
         timeout: 600
         maxIterations: 2
         onMaxIterations: create-pr
@@ -138,7 +138,7 @@ workflows:
           End your response with exactly one of:
           - STATUS: DONE
         session: investigator
-        model: claude-code/claude-sonnet-5
+        model: claude-doing
         timeout: 300
         then: success
       success:
