@@ -1,12 +1,17 @@
 {{- if and .is_mac .user_dmc -}}
 #!/usr/bin/env bash
 
-# Load the DMC launch agent, again whenever its plist changes
-# plist hash: {{ include "private_Library/private_LaunchAgents/pw.veber.dmc.plist.tmpl" | sha256sum }}
+# Load the DMC launch agent, again whenever its rendered plist changes: the
+# reload restarts DMC and fails the runs in flight. This script does not include
+# common.tmpl on purpose: its content, hence its run_onchange hash, changes only
+# with the plist below.
+# plist hash: {{ includeTemplate "private_Library/private_LaunchAgents/pw.veber.dmc.plist.tmpl" . | sha256sum }}
 
 set -euo pipefail
 
-{{ template "common.tmpl" . }}
+log_info() { echo -e "\033[0;34m[INFO]\033[0m $*"; }
+log_success() { echo -e "\033[0;32m[OK]\033[0m $*"; }
+log_warn() { echo -e "\033[0;33m[WARN]\033[0m $*" >&2; }
 
 readonly LABEL="pw.veber.dmc"
 readonly PLIST="${HOME}/Library/LaunchAgents/${LABEL}.plist"
@@ -17,10 +22,17 @@ readonly DOMAIN="gui/${uid}"
 # launchd does not create the working directory or the log directory
 mkdir -p "${INSTANCE_DIR}/logs"
 
-# Reload so a changed plist takes effect: restarts DMC if it is running
+# Reload so the changed plist takes effect: restarts DMC if it is running
 log_info "Loading the DMC launch agent..."
-launchctl bootout "${DOMAIN}/${LABEL}" 2>/dev/null || true
-retry launchctl bootstrap "${DOMAIN}" "${PLIST}"
+if launchctl print "${DOMAIN}/${LABEL}" &>/dev/null; then
+    launchctl bootout "${DOMAIN}/${LABEL}" 2>/dev/null || true
+fi
+# bootout returns before launchd has removed the service: retry
+for attempt in 1 2 3; do
+    launchctl bootstrap "${DOMAIN}" "${PLIST}" && break
+    [[ "${attempt}" -eq 3 ]] && exit 1
+    sleep 2
+done
 log_success "DMC launch agent loaded"
 
 if [[ ! -f "${INSTANCE_DIR}/.env" ]]; then

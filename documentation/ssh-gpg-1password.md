@@ -37,12 +37,11 @@ The GPG key is automatically imported from 1Password by `home/.chezmoiscripts/se
 
 ### Process
 
-1. Checks if 1Password CLI (`op`) is available
-2. Checks if signed in to 1Password (`op whoami`)
-3. Checks if key `7D934C83` is already imported (skips if so)
-4. Downloads the GPG key document from 1Password: `op document get GPG`
-5. Imports via `gpg --import`
-6. Sets ultimate trust on the key via `gpg --import-ownertrust`
+1. Checks if key `7D934C83` is already imported (skips if so, without calling 1Password)
+2. Checks if 1Password CLI (`op`) is available and signed in (`op whoami`), through the `op_ready` helper; skips with a warning otherwise
+3. Downloads the GPG key document from 1Password: `op document get GPG`
+4. Imports via `gpg --import`
+5. Sets ultimate trust on the key via `gpg --import-ownertrust`
 
 ### Requirements
 

@@ -1,0 +1,35 @@
+{{- if and .is_mac .user_dmc -}}
+#!/usr/bin/env bash
+
+# Load the DMC maintenance launch agents (database backup, log rotation), again
+# whenever one of their rendered plists changes; restarting them is harmless.
+# Separate from the DMC agent script: pw.veber.dmc is never touched here. Does
+# not include common.tmpl, so only a plist change reruns it.
+# dmc-backup plist hash: {{ includeTemplate "private_Library/private_LaunchAgents/pw.veber.dmc-backup.plist.tmpl" . | sha256sum }}
+# dmc-logrotate plist hash: {{ includeTemplate "private_Library/private_LaunchAgents/pw.veber.dmc-logrotate.plist.tmpl" . | sha256sum }}
+
+set -euo pipefail
+
+log_info() { echo -e "\033[0;34m[INFO]\033[0m $*"; }
+log_success() { echo -e "\033[0;32m[OK]\033[0m $*"; }
+
+uid="$(id -u)"
+readonly DOMAIN="gui/${uid}"
+
+# launchd does not create the log directory
+mkdir -p "${HOME}/.local/share/dmc/logs"
+
+for label in pw.veber.dmc-backup pw.veber.dmc-logrotate; do
+    log_info "Loading the ${label} launch agent..."
+    if launchctl print "${DOMAIN}/${label}" &>/dev/null; then
+        launchctl bootout "${DOMAIN}/${label}" 2>/dev/null || true
+    fi
+    # bootout returns before launchd has removed the service: retry
+    for attempt in 1 2 3; do
+        launchctl bootstrap "${DOMAIN}" "${HOME}/Library/LaunchAgents/${label}.plist" && break
+        [[ "${attempt}" -eq 3 ]] && exit 1
+        sleep 2
+    done
+    log_success "${label} launch agent loaded"
+done
+{{ end -}}

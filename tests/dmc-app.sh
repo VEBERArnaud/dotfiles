@@ -16,8 +16,10 @@ ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 SRC="${ROOT}/home"
 DARWIN="${SRC}/.chezmoiscripts/system/darwin"
 TMPL="${DARWIN}/run_onchange_after_dmc_app.sh.tmpl"
-AUTOSTART="${DARWIN}/run_onchange_after_autostart.sh.tmpl"
+AUTOSTART="${DARWIN}/run_after_autostart.sh.tmpl"
 VERIFY="${SRC}/.chezmoiscripts/verify/run_after_verify.sh.tmpl"
+# Pinned release, read from the data file so a version bump needs no test edit
+PINNED_VERSION="$(sed -n 's/^version = "\(.*\)"$/\1/p' "${SRC}/.chezmoidata/dmc.toml")"
 
 REAL_HOME="${HOME}"
 WORK="$(mktemp -d)"
@@ -34,6 +36,9 @@ assert_eq() { # expected actual label
 }
 assert_has() { # file pattern label
     if grep -qF -- "$2" "$1"; then ok "$3"; else ko "$3 (no '$2' in $1)"; fi
+}
+assert_matches() { # file extended-regex label (case-insensitive)
+    if grep -qiE -- "$2" "$1"; then ok "$3"; else ko "$3 (no /$2/ in $1)"; fi
 }
 assert_lacks() { # file pattern label
     if grep -qF -- "$2" "$1"; then ko "$3 ('$2' found in $1)"; else ok "$3"; fi
@@ -187,7 +192,7 @@ app_version() {
 leftovers() { find "${APPS}" -mindepth 1 -maxdepth 1 ! -name DMC.app -exec basename {} \;; }
 
 echo "AC1 pinned data"
-assert_eq "8.0.0" "$(chezmoi --source "${SRC}" execute-template '{{ .dmc.app.version }}')" "dmc.app.version is exposed"
+assert_eq "${PINNED_VERSION}" "$(chezmoi --source "${SRC}" execute-template '{{ .dmc.app.version }}')" "dmc.app.version is exposed"
 assert_eq "64" "$(chezmoi --source "${SRC}" execute-template '{{ .dmc.app.sha256 }}' | tr -d '\n' | wc -c | tr -d ' ')" "dmc.app.sha256 is 64 hex chars"
 assert_eq "yes" "$(chezmoi --source "${SRC}" execute-template '{{ .dmc.app.sha256 }}' | grep -qE '^[0-9a-f]{64}$' && echo yes || echo no)" "dmc.app.sha256 is lowercase hex"
 
@@ -196,7 +201,7 @@ G='{"is_mac":true,"is_apple_silicon":true,"user_veberarnaud":true}'
 render "${TMPL}" "${G}" > "${WORK}/gated.sh"
 if [[ -s "${WORK}/gated.sh" ]]; then ok "gated host renders a script"; else ko "gated host renders a script"; fi
 assert_has "${WORK}/gated.sh" "$(chezmoi --source "${SRC}" execute-template '{{ .dmc.app.sha256 }}')" "script embeds the pinned sha256"
-assert_has "${WORK}/gated.sh" 'readonly VERSION="8.0.0"' "script embeds the pinned version"
+assert_has "${WORK}/gated.sh" "readonly VERSION=\"${PINNED_VERSION}\"" "script embeds the pinned version"
 for off in '{"user_veberarnaud":false}' '{"is_apple_silicon":false}' '{"is_mac":false}' '{"user_veberarnaud":false,"user_dmc":true}'; do
     n="$(render "${TMPL}" "${off}" | tr -d '[:space:]' | wc -c | tr -d ' ')"
     assert_eq "0" "${n}" "non-gated host renders nothing: ${off}"
@@ -337,7 +342,7 @@ fi
 assert_eq "0" "$(grep -cE 'https?://' "${WORK}/gated.sh")" "no URL hard-coded in the rendered script"
 
 echo "AC12 login item block"
-for f in ${AUTOSTART}; do
+for f in "${AUTOSTART}"; do
     n="$(render "${f}" '{"is_mac":true,"is_apple_silicon":true,"user_veberarnaud":true}' | grep -c 'DMC' || true)"
     if [[ "${n}" -gt 0 ]]; then ok "gated host: autostart has a DMC block"; else ko "gated host: autostart has a DMC block"; fi
     n="$(render "${f}" '{"is_mac":true,"is_apple_silicon":true,"user_veberarnaud":false}' | grep -c 'DMC' || true)"
@@ -414,7 +419,8 @@ else
 fi
 
 echo "AC14 verify"
-render "${VERIFY}" "${G}" > "${WORK}/verify.sh"
+# has_ssh_key is passed explicitly: a config generated before the flag existed lacks it
+render "${VERIFY}" '{"is_mac":true,"is_apple_silicon":true,"user_veberarnaud":true,"has_ssh_key":true}' > "${WORK}/verify.sh"
 assert_has "${WORK}/verify.sh" 'Print :CFBundleShortVersionString' "gated: reads the installed version"
 assert_has "${WORK}/verify.sh" 'is missing' "gated: warns when missing"
 assert_has "${WORK}/verify.sh" 'pinned version is' "gated: warns on a version mismatch"
@@ -423,19 +429,20 @@ if awk '/Checking DMC.app/,/External dependencies/' "${WORK}/verify.sh" | grep -
 else
     ok "verify: DMC.app check never increments errors"
 fi
-render "${VERIFY}" '{"user_veberarnaud":false}' > "${WORK}/verify-off.sh"
+render "${VERIFY}" '{"user_veberarnaud":false,"has_ssh_key":false}' > "${WORK}/verify-off.sh"
 assert_lacks "${WORK}/verify-off.sh" "DMC.app" "non-gated: no DMC.app check"
 
 echo "AC15/AC16 docs"
+# Topics only, not exact wording: rephrasing the docs must not break the tests
 D="${ROOT}/docs/dmc-host.md"
-assert_has "${D}" "6. DMC menu bar app" "docs/dmc-host.md has the section"
-for p in 'gh auth login' 'Always Allow' 'shasum -a 256' 'Keychain' '.chezmoidata/dmc.toml' 'chezmoi apply'; do
-    assert_has "${D}" "${p}" "docs/dmc-host.md mentions ${p}"
+assert_matches "${D}" 'menu bar app' "docs/dmc-host.md has the menu bar app section"
+for p in 'gh auth login' 'always allow' 'sha-?256|shasum' 'keychain' 'dmc\.toml' 'chezmoi apply'; do
+    assert_matches "${D}" "${p}" "docs/dmc-host.md mentions /${p}/"
 done
-assert_has "${ROOT}/CLAUDE.md" "run_onchange_after_dmc_app.sh.tmpl" "CLAUDE.md lists the script"
-assert_has "${ROOT}/CLAUDE.md" ".chezmoidata/" "CLAUDE.md lists .chezmoidata/"
-assert_has "${ROOT}/.claude/rules/chezmoi.md" ".dmc.app.version" "chezmoi rules list the pinned data"
-assert_has "${ROOT}/README.md" "run_onchange_after_dmc_app.sh.tmpl" "README mentions the install script"
+assert_matches "${ROOT}/CLAUDE.md" 'dmc_app' "CLAUDE.md lists the install script"
+assert_matches "${ROOT}/CLAUDE.md" '\.chezmoidata' "CLAUDE.md lists .chezmoidata/"
+assert_matches "${ROOT}/.claude/rules/chezmoi.md" 'dmc\.app\.version' "chezmoi rules list the pinned data"
+assert_matches "${ROOT}/README.md" 'dmc_app' "README mentions the install script"
 
 echo
 printf '%d passed, %d failed\n' "${pass}" "${fail}"

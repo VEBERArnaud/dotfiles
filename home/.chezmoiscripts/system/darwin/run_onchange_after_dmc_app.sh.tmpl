@@ -67,14 +67,7 @@ installed_version() {
 # repository, and is never logged. The API key is out of scope: it is pasted
 # once in the app's Settings (the Keychain is never touched from here).
 set_base_url() {
-    if ! check_command op; then
-        log_warn "1Password CLI not found. Skipping the DMC baseURL."
-        return 0
-    fi
-    if ! op whoami &>/dev/null; then
-        log_warn "Not signed in to 1Password. Skipping the DMC baseURL."
-        return 0
-    fi
+    op_ready "the DMC baseURL" || return 0
     local url current
     url="$(op read "op://Personal/DMC/website" 2>/dev/null || true)"
     if [[ -z "${url}" ]]; then

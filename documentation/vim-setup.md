@@ -89,7 +89,7 @@ Vim is configured via `home/dot_vimrc.tmpl` with [vim-plug](https://github.com/j
 
 ## Plugin Installation Script
 
-`run_onchange_after_vim_plugins.sh.tmpl` runs when the vimrc content changes (hash-based). It:
+`run_onchange_after_vim_plugins.sh.tmpl` runs when the rendered vimrc changes (hash of the template output, so toggling a `with_*` flag reruns it). It:
 
 1. Runs `vim +PlugInstall +qall` to install/update plugins
 2. Runs `vim +Tmuxline +"TmuxlineSnapshot! ~/.tmuxline.conf" +qall` to regenerate the tmux statusline

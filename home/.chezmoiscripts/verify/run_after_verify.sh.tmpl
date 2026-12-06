@@ -5,6 +5,30 @@ set -euo pipefail
 # Include common functions
 {{ template "common.tmpl" . }}
 
+# Check if file exists
+check_file() {
+    local file="$1"
+    if [[ -f "${file}" ]]; then
+        log_success "${file} exists"
+        return 0
+    else
+        log_error "${file} missing"
+        return 1
+    fi
+}
+
+# Check if command is available
+check_command_available() {
+    local cmd="$1"
+    if check_command "${cmd}"; then
+        log_success "${cmd} available"
+        return 0
+    else
+        log_error "${cmd} not found"
+        return 1
+    fi
+}
+
 # Check if directory exists
 check_dir() {
     local dir="$1"
@@ -16,6 +40,10 @@ check_dir() {
         return 1
     fi
 }
+
+# Homebrew may be missing from PATH (non-login shell): load it when present,
+# the brew check below reports it otherwise
+brew_shellenv || true
 
 log_info "Verifying dotfiles installation..."
 
@@ -109,8 +137,8 @@ check_command_available packer || errors=$((errors + 1))
 {{ if .with_rust -}}
 echo ""
 log_info "Checking Rust tools..."
-rustup_prefix="$(brew --prefix rustup)"
-export PATH="${rustup_prefix}/bin:${PATH}"
+# rustup is keg-only, expose its proxies on PATH
+export PATH="${HOMEBREW_PREFIX:-/opt/homebrew}/opt/rustup/bin:${PATH}"
 check_command_available cargo || errors=$((errors + 1))
 check_command_available rustc || errors=$((errors + 1))
 {{ end -}}
@@ -176,13 +204,7 @@ fi
 echo ""
 log_info "Checking SSH configuration..."
 check_file "${HOME}/.ssh/config" || errors=$((errors + 1))
-{{- $hostsWithSSHKey := list
-    "VEBERArnaud-MacMini2023"
-    "VEBERArnaud-MacMini2023s"
-    "VEBERArnaud-MacBookPro2023"
-    "VEBERArnaud-MacMini2026"
-}}
-{{ if has .chezmoi.hostname $hostsWithSSHKey -}}
+{{ if dig "has_ssh_key" false . -}}
 check_file "${HOME}/.ssh/id_ed25519.pub" || errors=$((errors + 1))
 check_file "${HOME}/.ssh/id_ed25519" || errors=$((errors + 1))
 

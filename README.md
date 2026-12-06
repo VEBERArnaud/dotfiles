@@ -144,13 +144,10 @@ Configuration is defined in [`home/.chezmoi.toml.tmpl`](home/.chezmoi.toml.tmpl)
    {{- end -}}
    ```
 
-3. Add the hostname to the `$hostsWithSSHKey` list in [`home/.chezmoiignore`](home/.chezmoiignore) (deploys the SSH key) and in [`home/.chezmoiscripts/verify/run_after_verify.sh.tmpl`](home/.chezmoiscripts/verify/run_after_verify.sh.tmpl) (checks it):
+3. Set `$has_ssh_key = true` in the same host block (deploys the SSH key through `home/.chezmoiignore` and checks it in `home/.chezmoiscripts/verify/run_after_verify.sh.tmpl`):
 
    ```go
-   {{- $hostsWithSSHKey := list
-       ...
-       "VEBERArnaud-NewMachine"
-   -}}
+   {{-   $has_ssh_key = true -}}
    ```
 
 4. Create SSH key in 1Password named `SSHKey VEBERArnaud-NewMachine`. To log in from it to the headless hosts, also add it to `$clients` in [`home/dot_ssh/private_authorized_keys.tmpl`](home/dot_ssh/private_authorized_keys.tmpl), then `chezmoi apply` on those hosts

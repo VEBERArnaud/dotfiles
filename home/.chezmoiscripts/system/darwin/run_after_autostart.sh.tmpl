@@ -1,0 +1,140 @@
+{{- if .is_mac -}}
+
+#!/usr/bin/env bash
+
+# Disable autostart for apps that slow down login (launch them on demand
+# instead) and register the login items that should start. Runs on every
+# apply: each block checks first and only acts when something is missing.
+
+set -euo pipefail
+
+{{ template "common.tmpl" . }}
+
+log_info "Disabling app autostart..."
+
+###############################################################################
+# Docker Desktop                                                              #
+###############################################################################
+
+# Disable AutoStart in the settings store, only when it is on (skipped while
+# Docker Desktop runs: it would overwrite the file on quit)
+docker_settings="${HOME}/Library/Group Containers/group.com.docker/settings-store.json"
+if [[ -f "${docker_settings}" ]] && check_command jq \
+    && jq -e '.AutoStart == true' "${docker_settings}" &>/dev/null; then
+    if pgrep -qf "Docker Desktop"; then
+        log_warn "Docker Desktop is running, skipping AutoStart change"
+    else
+        docker_tmp="$(mktemp)"
+        if jq '.AutoStart = false' "${docker_settings}" > "${docker_tmp}" \
+            && cat "${docker_tmp}" > "${docker_settings}"; then
+            log_success "Docker Desktop autostart disabled"
+        else
+            log_warn "Could not disable Docker Desktop autostart in ${docker_settings}"
+        fi
+        command rm -f "${docker_tmp}"
+    fi
+fi
+
+###############################################################################
+# Lasso (window manager)                                                      #
+###############################################################################
+
+# Start Lasso at login. Homebrew installs it in ~/Applications, an older
+# install may be in /Applications. Match login items by path: an entry
+# pointing at another Lasso.app is replaced, other apps are never touched.
+lasso_app=""
+for lasso_candidate in "${HOME}/Applications/Lasso.app" "/Applications/Lasso.app"; do
+    if [[ -d "${lasso_candidate}" ]]; then
+        lasso_app="${lasso_candidate}"
+        break
+    fi
+done
+
+if [[ -n "${lasso_app}" ]]; then
+    lasso_login_paths="$(osascript -e 'tell application "System Events" to get the path of every login item' 2>/dev/null || true)"
+    lasso_registered=false
+    lasso_old_path=""
+    # No login item (or System Events refused): empty output, and an empty
+    # array is "unbound" for set -u in macOS bash 3.2
+    if [[ -n "${lasso_login_paths}" ]]; then
+        IFS=',' read -ra lasso_paths <<< "${lasso_login_paths}"
+        for lasso_path in "${lasso_paths[@]}"; do
+            lasso_path="${lasso_path# }"
+            [[ -z "${lasso_path}" ]] && continue
+            if [[ "${lasso_path}" == "${lasso_app}" ]]; then
+                lasso_registered=true
+            elif [[ "${lasso_path}" == */Lasso.app ]]; then
+                lasso_old_path="${lasso_path}"
+            fi
+        done
+    fi
+
+    if [[ "${lasso_registered}" == true ]]; then
+        log_info "Lasso already starts at login"
+    elif [[ -n "${lasso_old_path}" ]]; then
+        if osascript -e "tell application \"System Events\" to delete (every login item whose path is \"${lasso_old_path}\")" &>/dev/null \
+            && osascript -e "tell application \"System Events\" to make login item at end with properties {path:\"${lasso_app}\", hidden:false}" &>/dev/null; then
+            log_success "Lasso login item replaced (was ${lasso_old_path})"
+        else
+            log_warn "Could not replace the login item pointing to ${lasso_old_path} (allow the terminal to control System Events, or fix it in System Settings > General > Login Items)"
+        fi
+    elif osascript -e "tell application \"System Events\" to make login item at end with properties {path:\"${lasso_app}\", hidden:false}" &>/dev/null; then
+        log_success "Lasso set to start at login"
+    else
+        log_warn "Could not add Lasso to the login items (allow the terminal to control System Events, or add it in System Settings > General > Login Items)"
+    fi
+fi
+
+{{ if and .is_apple_silicon .user_veberarnaud -}}
+###############################################################################
+# DMC menu bar app                                                            #
+###############################################################################
+
+# Start DMC.app at login through a login item (a path, so it survives updates).
+# The app is installed by run_onchange_after_dmc_app.sh.tmpl, which runs after
+# this script: on the first apply the app is missing and this block is not
+# rendered, the next apply registers it.
+{{ if stat "/Applications/DMC.app" -}}
+# Match by path, not by name: an old manual install (for example
+# ~/Downloads/DMC.app) registers a login item named "DMC" too. Replace that
+# entry with the /Applications one; never touch a login item of another app.
+dmc_login_paths="$(osascript -e 'tell application "System Events" to get the path of every login item' 2>/dev/null || true)"
+dmc_registered=false
+dmc_old_path=""
+# No login item (or System Events refused): empty output, and an empty
+# array is "unbound" for set -u in macOS bash 3.2
+if [[ -n "${dmc_login_paths}" ]]; then
+    IFS=',' read -ra dmc_paths <<< "${dmc_login_paths}"
+    for dmc_path in "${dmc_paths[@]}"; do
+        dmc_path="${dmc_path# }"
+        [[ -z "${dmc_path}" ]] && continue
+        if [[ "${dmc_path}" == "/Applications/DMC.app" ]]; then
+            dmc_registered=true
+        elif [[ "${dmc_path}" == */DMC.app ]]; then
+            dmc_old_path="${dmc_path}"
+        fi
+    done
+fi
+
+if [[ "${dmc_registered}" == true ]]; then
+    log_info "DMC.app already starts at login"
+elif [[ -n "${dmc_old_path}" ]]; then
+    if osascript -e "tell application \"System Events\" to delete (every login item whose path is \"${dmc_old_path}\")" &>/dev/null \
+        && osascript -e 'tell application "System Events" to make login item at end with properties {path:"/Applications/DMC.app", hidden:false}' &>/dev/null; then
+        log_success "DMC.app login item replaced (was ${dmc_old_path})"
+    else
+        log_warn "Could not replace the login item pointing to ${dmc_old_path} (allow the terminal to control System Events, or fix it in System Settings > General > Login Items)"
+    fi
+elif osascript -e 'tell application "System Events" to make login item at end with properties {path:"/Applications/DMC.app", hidden:false}' &>/dev/null; then
+    log_success "DMC.app set to start at login"
+else
+    log_warn "Could not add DMC.app to the login items (allow the terminal to control System Events, or add it in System Settings > General > Login Items)"
+fi
+{{ else -}}
+log_warn "DMC.app is not installed yet: run \`chezmoi apply\` again to register it as a login item"
+{{ end -}}
+
+{{ end -}}
+log_success "Autostart configuration complete"
+
+{{- end -}}

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# vimrc hash: {{ include "dot_vimrc.tmpl" | sha256sum }}
+# rendered vimrc hash (reruns when a with_* flag changes the plugin list): {{ includeTemplate "dot_vimrc.tmpl" . | sha256sum }}
 
 set -euo pipefail
 
