@@ -13,51 +13,18 @@ else
     input=$(cat)
 fi
 
-hook_event=$(echo "${input}" | jq -r '.hook_event_name // empty')
-session_id=$(echo "${input}" | jq -r '.session_id // empty')
-hook_cwd=$(echo "${input}" | jq -r '.cwd // empty')
-
-#######################################
-# Compute context
-#######################################
-
-get_subtitle() {
-    local project_dir="${CLAUDE_PROJECT_DIR:-$(pwd)}"
-
-    if [[ -f "${project_dir}/.git" ]]; then
-        # Worktree: parent/child
-        echo "$(basename "$(dirname "${project_dir}")")/$(basename "${project_dir}")"
-    else
-        # Regular repo: child only
-        basename "${project_dir}"
-    fi
-}
-
-subtitle=$(get_subtitle)
-
-#######################################
-# Notification
-#######################################
-
-notify() {
-    local message="${1:-Claude Code}"
-
-    if command -v terminal-notifier &> /dev/null; then
-        local args=(-title "Claude Code" -subtitle "${subtitle}" -message "${message}")
-        [[ -n "${session_id}" ]] && args+=(-group "${session_id}")
-        terminal-notifier "${args[@]}" > /dev/null 2>&1
-    else
-        osascript -e "display notification \"${message}\" with title \"${subtitle}\""
-    fi
-
-    mark_tmux_notification
-}
-
-mark_tmux_notification() {
-    if [[ -n "${TMUX:-}" ]]; then
-        tmux set-option @claude-notif 1 2>/dev/null || true
-    fi
-}
+# One jq call for every field a handler reads; @sh quotes each value
+hook_event="" hook_cwd="" tool_name="" tool_command="" tool_file_path=""
+worktree_name="" worktree_path=""
+eval "$(jq -r '@sh "
+hook_event=\(.hook_event_name // "")
+hook_cwd=\(.cwd // "")
+tool_name=\(.tool_name // "")
+tool_command=\(.tool_input.command // "")
+tool_file_path=\(.tool_input.file_path // .tool_input.notebook_path // "")
+worktree_name=\(.name // "")
+worktree_path=\(.worktree_path // "")
+"' <<< "${input}")"
 
 #######################################
 # Lefthook quality gates
@@ -197,6 +164,14 @@ main_checkout_reason() {
     echo "This is the main checkout of a repository Orca manages: it stays on its default branch and agents do not change it. Call EnterWorktree first with name \"feature/<topic>\" or \"fix/<topic>\" (it creates an Orca workspace on that branch), then do the work there."
 }
 
+# Every git invocation of a shell command, one per line, cut at ; & | and
+# line ends: git in command position (line start or after ; & | ( and env
+# assignments), without what precedes it
+git_invocations() {
+    grep -oE '(^|[;&|(])[[:space:]]*([A-Za-z_][A-Za-z0-9_]*=[^[:space:]]*[[:space:]]+)*git[[:space:]][^;&|]*' <<< "${1}" \
+        | sed -E 's/^[^g]*git/git/'
+}
+
 # git commands that move a checkout off its default branch or record work on
 # it. Prints the directory each one targets (-C, else the hook cwd).
 git_write_targets() {
@@ -217,8 +192,11 @@ git_write_targets() {
         sub="${words[i]:-}"
         local args=("${words[@]:i+1}")
         case "${sub}" in
-            commit|merge|rebase|cherry-pick|reset|stash|revert|am)
+            commit|merge|rebase|cherry-pick|reset|revert|am)
                 echo "${target}" ;;
+            stash)
+                # list and show only read the stash
+                [[ "${args[0]:-}" == "list" || "${args[0]:-}" == "show" ]] || echo "${target}" ;;
             worktree)
                 [[ "${args[0]:-}" == "add" ]] && echo "${target}" ;;
             branch)
@@ -232,14 +210,56 @@ git_write_targets() {
                 default=$(git -C "${target}" symbolic-ref --short refs/remotes/origin/HEAD 2>/dev/null || echo origin/main)
                 [[ "${args[*]:-}" == "${default#origin/}" ]] || echo "${target}" ;;
         esac
-    # git in command position: line start or after ; & | ( and env assignments
-    done < <(grep -oE '(^|[;&|(])[[:space:]]*([A-Za-z_][A-Za-z0-9_]*=[^[:space:]]*[[:space:]]+)*git[[:space:]][^;&|]*' <<< "${1}" \
-        | sed -E 's/^[^g]*git/git/')
+    done < <(git_invocations "${1}")
+}
+
+# The arguments of every git commit a shell command runs, one commit per
+# line. Quoted strings are blanked first: a message mentioning a flag, or
+# holding a ; or &&, is not read as part of the command.
+git_commit_args() {
+    local stripped line words i
+    stripped=$(sed -E "s/\"[^\"]*\"/Q/g; s/'[^']*'/Q/g" <<< "${1}")
+    while IFS= read -r line; do
+        read -ra words <<< "${line}"
+        i=1
+        while [[ "${words[i]:-}" == -* ]]; do
+            case "${words[i]}" in
+                -C|-c) i=$((i + 2)) ;;
+                *) i=$((i + 1)) ;;
+            esac
+        done
+        [[ "${words[i]:-}" == "commit" ]] && echo "commit ${words[*]:i+1}"
+    done < <(git_invocations "${stripped}")
+    return 0
+}
+
+# True when the arguments of a git commit skip its hooks: --no-verify, or -n
+# alone or in a cluster of short options (-n, -nm)
+commit_skips_hooks() {
+    local words word opts i
+    read -ra words <<< "${1}"
+    for ((i = 0; i < ${#words[@]}; i++)); do
+        word="${words[i]}"
+        case "${word}" in
+            --no-verify) return 0 ;;
+            --) return 1 ;;
+            --message|--file|--author|--date|--template|--reuse-message|--reedit-message|--fixup|--squash|--cleanup|--trailer)
+                i=$((i + 1)) ;;
+            --*) ;;
+            -*)
+                # Short options up to the first one taking a value (-m, -F,
+                # -c, -C, -t); the value follows it, or is the next word
+                opts="${word#-}"
+                [[ "${opts%%[mFcCt]*}" == *n* ]] && return 0
+                [[ "${opts}" =~ [mFcCt]$ ]] && i=$((i + 1)) ;;
+        esac
+    done
+    return 1
 }
 
 # Deny, in an Orca main checkout, file edits and git writes
 guard_main_checkout() {
-    local tool_name="${1}" target file_path
+    local target file_path
     case "${tool_name}" in
         Bash)
             while IFS= read -r target; do
@@ -247,10 +267,10 @@ guard_main_checkout() {
                     deny_tool_use "$(main_checkout_reason)"
                     return 1
                 fi
-            done < <(git_write_targets "$(echo "${input}" | jq -r '.tool_input.command // empty')")
+            done < <(git_write_targets "${tool_command}")
             ;;
         Edit|Write|NotebookEdit)
-            file_path=$(echo "${input}" | jq -r '.tool_input.file_path // .tool_input.notebook_path // empty')
+            file_path="${tool_file_path}"
             [[ -n "${file_path}" ]] || return 0
             [[ "${file_path}" == /* ]] || file_path="${hook_cwd}/${file_path}"
             if in_orca_main_checkout "$(dirname "${file_path}")"; then
@@ -267,7 +287,7 @@ guard_main_checkout() {
 #######################################
 
 handle_stop() {
-    local root output stop_hook_active
+    local root output
 
     root=$(repo_root)
     if [[ -n "${root}" ]] && ! is_dmc_worktree "${root}" \
@@ -278,34 +298,27 @@ handle_stop() {
             # original conclusion, not just the fix
             block_stop "pre-push checks failed, fix them before finishing, then restate your complete final reply:
 $(tail_output "${output}")"
-            return 0
         fi
-    fi
-
-    stop_hook_active=$(echo "${input}" | jq -r '.stop_hook_active // false')
-    if [[ "${stop_hook_active}" != "true" ]]; then
-        notify "Claude has finished"
     fi
 }
 
 handle_pre_tool_use() {
-    local tool_name command root output file
+    local root output file commits args
 
-    tool_name=$(echo "${input}" | jq -r '.tool_name // empty')
-    guard_main_checkout "${tool_name}" || return 0
+    guard_main_checkout || return 0
     [[ "${tool_name}" == "Bash" ]] || return 0
 
-    command=$(echo "${input}" | jq -r '.tool_input.command // empty')
-    [[ "${command}" =~ (^|[^[:alnum:]_.-])git[[:space:]]+(-C[[:space:]]+[^[:space:]]+[[:space:]]+)?commit([[:space:]]|$) ]] || return 0
-
-    # Only the lines that run git commit are inspected: a commit message or
-    # a heredoc mentioning the flag must not trigger a denial
-    local commit_lines
-    commit_lines=$(grep -E 'git[[:space:]]+(-C[[:space:]]+[^[:space:]]+[[:space:]]+)?commit([[:space:]]|$)' <<< "${command}" || true)
-    if grep -qE -- '--no-verify|[[:space:]]-n([[:space:]]|$)' <<< "${commit_lines}"; then
-        deny_tool_use "Commit with --no-verify is not allowed: the pre-commit checks must run"
-        return 0
-    fi
+    # Only the arguments of the git commit invocations are inspected: another
+    # command of the line (git log -n 1) or a commit message mentioning the
+    # flag must not trigger a denial
+    commits=$(git_commit_args "${tool_command}")
+    [[ -n "${commits}" ]] || return 0
+    while IFS= read -r args; do
+        if commit_skips_hooks "${args#commit}"; then
+            deny_tool_use "Commit with --no-verify is not allowed: the pre-commit checks must run"
+            return 0
+        fi
+    done <<< "${commits}"
 
     root=$(repo_root)
     [[ -n "${root}" ]] || return 0
@@ -325,27 +338,8 @@ $(tail_output "${output}")"
     fi
 }
 
-handle_permission_request() {
-    local tool_name
-    tool_name=$(echo "${input}" | jq -r '.tool_name // "unknown"')
-    notify "Permission needed: ${tool_name}"
-}
-
-handle_notification() {
-    local notif_type
-    notif_type=$(echo "${input}" | jq -r '.notification_type // empty')
-
-    case "${notif_type}" in
-        "elicitation_dialog") notify "Claude needs your input" ;;
-        # Other types ignored (redundant with PermissionRequest or not useful)
-        *) ;;
-    esac
-}
-
 handle_worktree_create() {
-    local name cwd
-    name=$(echo "${input}" | jq -r '.name // empty')
-    cwd=$(echo "${input}" | jq -r '.cwd // empty')
+    local name="${worktree_name}" cwd="${hook_cwd}"
 
     [[ -z "${name}" ]] && { echo "Missing name" >&2; exit 1; }
 
@@ -368,8 +362,7 @@ handle_worktree_create() {
 }
 
 handle_worktree_remove() {
-    local worktree_path branch root
-    worktree_path=$(echo "${input}" | jq -r '.worktree_path // empty')
+    local branch root
 
     [[ -z "${worktree_path}" ]] && return 0
 
@@ -398,14 +391,9 @@ handle_worktree_remove() {
 case "${hook_event}" in
     "Stop")              handle_stop ;;
     "PreToolUse")        handle_pre_tool_use ;;
-    "PermissionRequest") handle_permission_request ;;
-    "Notification")      handle_notification ;;
     "WorktreeCreate")    handle_worktree_create ;;
     "WorktreeRemove")    handle_worktree_remove ;;
-    *)
-        # Fallback for direct invocation
-        [[ -n "${1:-}" ]] && notify "$1"
-        ;;
+    *) ;;
 esac
 
 exit 0

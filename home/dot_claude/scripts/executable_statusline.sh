@@ -8,17 +8,17 @@ export LC_ALL=C
 
 input=$(cat)
 
-field() {
-    echo "${input}" | jq -r "${1} // empty"
-}
-
-model=$(field '.model.display_name')
-cwd=$(field '.workspace.current_dir')
-worktree=$(field '.workspace.git_worktree')
-context=$(field '.context_window.used_percentage')
-cost=$(field '.cost.total_cost_usd')
-five_hour=$(field '.rate_limits.five_hour.used_percentage')
-seven_day=$(field '.rate_limits.seven_day.used_percentage')
+# One jq call for every field; @sh quotes each value
+model="" cwd="" worktree="" context="" cost="" five_hour="" seven_day=""
+eval "$(jq -r '@sh "
+model=\(.model.display_name // "")
+cwd=\(.workspace.current_dir // "")
+worktree=\(.workspace.git_worktree // "")
+context=\(.context_window.used_percentage // "")
+cost=\(.cost.total_cost_usd // "")
+five_hour=\(.rate_limits.five_hour.used_percentage // "")
+seven_day=\(.rate_limits.seven_day.used_percentage // "")
+"' <<< "${input}")"
 
 #######################################
 # Location: repo, or parent/child for a worktree, then the branch
