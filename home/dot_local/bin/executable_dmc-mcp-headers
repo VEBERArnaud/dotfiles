@@ -28,11 +28,10 @@ if [[ ! -r "${KEY_FILE}" ]]; then
     exit 1
 fi
 
-# $(<file) drops the trailing newline the template leaves.
-key="$(<"${KEY_FILE}")"
-if [[ -z "${key}" ]]; then
+# --rawfile: the key never appears on a command line (ps). The trailing
+# newline the template leaves is trimmed.
+if ! jq -cne --rawfile raw "${KEY_FILE}" \
+    '($raw | rtrimstr("\n")) as $key | if $key == "" then empty else {"x-api-key": $key} end'; then
     echo "dmc-mcp-headers: ${KEY_FILE} is empty" >&2
     exit 1
 fi
-
-jq -cn --arg key "${key}" '{"x-api-key": $key}'
