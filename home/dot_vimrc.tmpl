@@ -90,6 +90,8 @@ set undodir=~/.vimundo            " Do not add ~un files everywhere I go
 if &term == 'screen'
   set t_ts=k
   set t_fs=\
+elseif &term == 'xterm'
+  set title
 endif
 
 set guifont=Hack:h14
@@ -167,8 +169,9 @@ augroup vimrcEx
 
   " Let's tell Vim to automatically use absolute line numbers when we're in
   " insert mode and relative numbers when we're in normal mode
-  autocmd InsertEnter * setlocal norelativenumber
-  autocmd InsertLeave * setlocal relativenumber
+  " (the window's own setting, toggled with <leader>n, is restored on leave)
+  autocmd InsertEnter * let w:relativenumber = &l:relativenumber | setlocal norelativenumber
+  autocmd InsertLeave * if exists('w:relativenumber') | let &l:relativenumber = w:relativenumber | endif
 augroup END
 
 " Key Bindings
