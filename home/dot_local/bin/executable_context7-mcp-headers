@@ -31,10 +31,12 @@ if [[ ! -r "${KEY_FILE}" ]]; then
     exit 1
 fi
 
-# --rawfile: the key never appears on a command line (ps). The trailing
-# newline the template leaves is trimmed.
+# --rawfile: the key never appears on a command line (ps). Trailing CR/LF
+# (the template's newline) are stripped; an empty key or one holding any
+# other control character is rejected, nothing printed.
 if ! jq -cne --rawfile raw "${KEY_FILE}" \
-    '($raw | rtrimstr("\n")) as $key | if $key == "" then empty else {"Authorization": ("Bearer " + $key)} end'; then
-    echo "context7-mcp-headers: ${KEY_FILE} is empty" >&2
+    '($raw | sub("[\r\n]+$"; "")) as $key
+     | if $key == "" or ($key | test("[[:cntrl:]]")) then empty else {"Authorization": ("Bearer " + $key)} end'; then
+    echo "context7-mcp-headers: ${KEY_FILE} is empty or holds control characters" >&2
     exit 1
 fi
