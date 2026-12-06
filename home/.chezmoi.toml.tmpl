@@ -23,6 +23,9 @@
 {{- $has_insta360 := false -}}
 {{- $has_scanner := false -}}
 
+{{/* ssh: hosts holding the Ed25519 key pair (~/.ssh/id_ed25519) */}}
+{{- $has_ssh_key := false -}}
+
 {{/* features */}}
 {{- $with_android := false -}}
 {{- $with_aws := false -}}
@@ -56,6 +59,7 @@
 
 {{/* hosts */}}
 {{- if eq .chezmoi.hostname "VEBERArnaud-MacBookPro2023" -}}
+{{-   $has_ssh_key = true -}}
 {{-   $user_veberarnaud = true -}}
 {{-   $project_dmc = true -}}
 {{-   $project_emmett = true -}}
@@ -66,6 +70,7 @@
 {{- end -}}
 
 {{- if eq .chezmoi.hostname "VEBERArnaud-MacMini2023" -}}
+{{-   $has_ssh_key = true -}}
 {{-   $user_emmett = true -}}
 {{-   $project_dmc = true -}}
 {{-   $project_emmett = true -}}
@@ -74,6 +79,7 @@
 {{- end -}}
 
 {{- if eq .chezmoi.hostname "VEBERArnaud-MacMini2023s" -}}
+{{-   $has_ssh_key = true -}}
 {{-   $user_veberarnaud = true -}}
 {{-   $has_elgato = true -}}
 {{-   $has_insta360 = true -}}
@@ -87,6 +93,7 @@
 {{- end -}}
 
 {{- if eq .chezmoi.hostname "VEBERArnaud-MacMini2026" -}}
+{{-   $has_ssh_key = true -}}
 {{-   $user_dmc = true -}}
 {{-   $project_dmc = true -}}
 {{-   $project_emmett = true -}}
@@ -161,6 +168,7 @@
     has_elgato = {{ $has_elgato }}
     has_insta360 = {{ $has_insta360 }}
     has_scanner = {{ $has_scanner }}
+    has_ssh_key = {{ $has_ssh_key }}
     with_android = {{ $with_android }}
     with_aws = {{ $with_aws }}
     with_docker = {{ $with_docker }}
