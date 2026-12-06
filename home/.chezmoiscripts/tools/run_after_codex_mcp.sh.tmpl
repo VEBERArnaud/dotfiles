@@ -6,36 +6,30 @@ set -euo pipefail
 # Include common functions
 {{ template "common.tmpl" . }}
 
+# MCP servers of Codex. The list lives in home/.chezmoidata/agents.toml,
+# shared with run_after_claude_mcp.sh.tmpl. The servers with a headers helper
+# (dmc, context7) are written by home/dot_codex/modify_private_config.toml.tmpl
+# instead: `codex mcp add` cannot declare one.
+
 # Check Codex CLI
 if ! check_command codex; then
     log_warn "Codex CLI not found. Skipping Codex MCP servers configuration."
     exit 0
 fi
 
-# Check npx (requires Node.js)
-if ! check_command npx; then
-    log_warn "npx not found (Node.js required). Skipping Codex MCP servers configuration."
-    exit 0
-fi
-
-# Check 1Password CLI for API keys
-if ! check_command op; then
-    log_warn "1Password CLI not found. Skipping Codex MCP servers configuration."
-    exit 0
-fi
-
-# Check if signed in to 1Password
-if ! op whoami &>/dev/null; then
-    log_warn "Not signed in to 1Password. Skipping Codex MCP servers configuration."
-    exit 0
-fi
-
 log_info "Configuring Codex MCP servers..."
 
-# Check if MCP server is already configured
+# The configured servers, read once: {name: transport}
+configured=$(codex mcp list --json 2>/dev/null \
+    | jq -c 'map({(.name): .transport}) | add // {}' 2>/dev/null || echo '{}')
+
+# The current transport of a server, empty when it is not configured
+configured_server() {
+    jq -c --arg name "${1}" '.[$name] // empty' <<<"${configured}"
+}
+
 mcp_exists() {
-    local name="$1"
-    codex mcp get "${name}" &>/dev/null
+    codex mcp get "${1}" &>/dev/null
 }
 
 # Add a streamable HTTP MCP server.
@@ -59,95 +53,80 @@ mcp_add_http() {
     mcp_exists "${name}"
 }
 
-# Add chrome-devtools MCP server
-if mcp_exists "chrome-devtools"; then
-    log_info "  MCP server chrome-devtools already configured"
-else
-    log_info "  Adding MCP server: chrome-devtools..."
-    if codex mcp add "chrome-devtools" -- npx chrome-devtools-mcp@latest --executablePath "{{ .chezmoi.homeDir }}/Applications/Google Chrome.app/Contents/MacOS/Google Chrome" &>/dev/null; then
-        log_success "  chrome-devtools added"
-    else
-        log_error "  Failed to add chrome-devtools"
-    fi
-fi
+# Add a server, or replace it when its definition changed
+# Usage: configure_server <name> <transport json>
+configure_server() {
+    local name="${1}"
+    local transport="${2}"
+    local current command url ok
+    local args=()
 
-# Add context7 MCP server (requires API key from 1Password)
-if mcp_exists "context7"; then
-    log_info "  MCP server context7 already configured"
-else
-    CONTEXT7_API_KEY=$(op read "op://Personal/context7/API_KEY")
-    log_info "  Adding MCP server: context7..."
-    if codex mcp add "context7" -- npx -y @upstash/context7-mcp --api-key "${CONTEXT7_API_KEY}" &>/dev/null; then
-        log_success "  context7 added"
-    else
-        log_error "  Failed to add context7"
+    command=$(jq -r '.command // empty' <<<"${transport}")
+    if [[ -n "${command}" ]] && ! check_command "${command}"; then
+        log_warn "  ${command} not found. Skipping ${name}."
+        return 0
     fi
-fi
 
-{{ if .user_veberarnaud -}}
-# Add qonto MCP server (remote, OAuth login via `codex mcp login qonto`)
-if mcp_exists "qonto"; then
-    log_info "  MCP server qonto already configured"
-else
-    log_info "  Adding MCP server: qonto..."
-    if mcp_add_http "qonto" "https://mcp.qonto.com/mcp"; then
-        log_success "  qonto added"
+    current=$(configured_server "${name}")
+    if [[ -n "${current}" ]]; then
+        # Every key of the definition matches: up to date
+        if jq -e --argjson want "${transport}" \
+            '. as $have | $want | to_entries | all(.value == $have[.key])' <<<"${current}" &>/dev/null; then
+            log_info "  MCP server ${name} already configured"
+            return 0
+        fi
+        log_info "  MCP server ${name} changed, replacing it..."
+        codex mcp remove "${name}" &>/dev/null || true
     else
-        log_error "  Failed to add qonto"
+        log_info "  Adding MCP server: ${name}..."
     fi
-fi
 
-# Add plaud MCP server (OAuth login in the browser on first use)
-if mcp_exists "plaud"; then
-    log_info "  MCP server plaud already configured"
-else
-    log_info "  Adding MCP server: plaud..."
-    if codex mcp add "plaud" -- npx -y @plaud-ai/mcp@latest &>/dev/null; then
-        log_success "  plaud added"
+    if [[ -n "${command}" ]]; then
+        while IFS= read -r arg; do
+            args+=("${arg}")
+        done < <(jq -r '.args[]' <<<"${transport}")
+        codex mcp add "${name}" -- "${command}" ${args[@]+"${args[@]}"} &>/dev/null && ok=yes || ok=""
     else
-        log_error "  Failed to add plaud"
+        url=$(jq -r '.url' <<<"${transport}")
+        mcp_add_http "${name}" "${url}" && ok=yes || ok=""
     fi
-fi
 
-# Add finary MCP server (remote, read-only, OAuth login via `codex mcp login finary`)
-if mcp_exists "finary"; then
-    log_info "  MCP server finary already configured"
-else
-    log_info "  Adding MCP server: finary..."
-    if mcp_add_http "finary" "https://public-api.finary.com/mcp"; then
-        log_success "  finary added"
+    if [[ -n "${ok}" ]]; then
+        log_success "  ${name} configured"
     else
-        log_error "  Failed to add finary"
+        log_error "  Failed to configure ${name}"
     fi
-fi
+}
 
-# Add dougs MCP server (remote, OAuth login via `codex mcp login dougs`)
-if mcp_exists "dougs"; then
-    log_info "  MCP server dougs already configured"
-else
-    log_info "  Adding MCP server: dougs..."
-    if mcp_add_http "dougs" "https://app.dougs.fr/mcp"; then
-        log_success "  dougs added"
+# Remove a server no longer managed here
+remove_server() {
+    local name="${1}"
+    [[ -n "$(configured_server "${name}")" ]] || return 0
+    log_info "  Removing MCP server: ${name}..."
+    if codex mcp remove "${name}" &>/dev/null; then
+        log_success "  ${name} removed"
     else
-        log_error "  Failed to add dougs"
+        log_error "  Failed to remove ${name}"
     fi
-fi
+}
 
+{{ range .agents.removed_mcp_servers -}}
+remove_server {{ . | squote }}
 {{ end -}}
-{{ if .project_eurosport -}}
-# Add datadog MCP server (remote, EU site, OAuth login via `codex mcp login datadog`)
-if mcp_exists "datadog"; then
-    log_info "  MCP server datadog already configured"
-else
-    log_info "  Adding MCP server: datadog..."
-    if mcp_add_http "datadog" "https://mcp.datadoghq.eu/v1/mcp?toolsets=all"; then
-        log_success "  datadog added"
-    else
-        log_error "  Failed to add datadog"
-    fi
-fi
+{{- range .agents.mcp_servers }}
+{{- if and (not (get . "headers_helper")) (or (not (get . "when")) (index $ (get . "when"))) }}
+{{- $transport := dict }}
+{{- if eq .type "stdio" }}
+{{-   $transport = dict "type" "stdio" "command" .command "args" .args }}
+{{- else }}
+{{-   $transport = dict "type" "streamable_http" "url" .url }}
+{{- end }}
 
-{{ end -}}
+# {{ .name }}: {{ .auth }}
+configure_server {{ .name | squote }} {{ toJson $transport | squote }}
+{{- end }}
+{{- end }}
+
 log_success "Codex MCP servers configuration complete"
 
 {{- end -}}

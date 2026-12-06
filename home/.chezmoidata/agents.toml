@@ -1,0 +1,108 @@
+# Claude Code and Codex plugins and MCP servers: the single list both tools
+# are configured from. Read by
+#   - home/dot_claude/modify_settings.json.tmpl (enabledPlugins)
+#   - home/dot_codex/modify_private_config.toml.tmpl (servers with a headers helper)
+#   - home/.chezmoiscripts/tools/run_after_{claude,codex}_{plugins,mcp}.sh.tmpl
+#
+# `when` names a template flag (user_veberarnaud, project_eurosport,
+# with_rust...); without it the entry applies on every host.
+
+[agents]
+# Servers once managed here: the scripts remove them from existing installs.
+# dougs duplicates the claude.ai Dougs connector, chrome-devtools duplicates
+# Claude in Chrome.
+removed_mcp_servers = ["chrome-devtools", "dougs"]
+
+# Plugin marketplaces. Codex reads Claude-format marketplaces
+# (.claude-plugin/marketplace.json), so the sources are shared.
+[[agents.marketplaces]]
+name = "claude-plugins-official"
+claude = "anthropics/claude-plugins-official"
+codex = "anthropics/claude-plugins-official"
+
+[[agents.marketplaces]]
+name = "eurosport"
+when = "project_eurosport"
+claude = "vbr-tech/eurosport-cc"
+# Private repo: Codex clones over HTTPS without a credential helper, so it
+# uses SSH (1Password agent)
+codex = "git@github.com:vbr-tech/eurosport-cc.git"
+
+# Plugins. `claude_only`: LSP plugins, which Codex does not support.
+[[agents.plugins]]
+id = "mattpocock-skills@claude-plugins-official"
+
+[[agents.plugins]]
+id = "eurosport@eurosport"
+when = "project_eurosport"
+
+[[agents.plugins]]
+id = "js-to-ts-converter@eurosport"
+when = "project_eurosport"
+
+[[agents.plugins]]
+id = "frontend-design@claude-plugins-official"
+when = "with_javascript"
+
+[[agents.plugins]]
+id = "rust-analyzer-lsp@claude-plugins-official"
+when = "with_rust"
+claude_only = true
+
+[[agents.plugins]]
+id = "swift-lsp@claude-plugins-official"
+when = "with_swift"
+claude_only = true
+
+# MCP servers.
+#   type: "stdio" (command, args) or "http" (url)
+#   url_op: the URL base is read from 1Password at apply time, url is
+#     appended to it
+#   headers_helper: script in ~/.local/bin printing the auth headers as JSON,
+#     run on every connection (Claude `headersHelper`, Codex
+#     `http_headers_helper`). Codex cannot declare it with `codex mcp add`, so
+#     these servers are written by modify_private_config.toml.tmpl there.
+#   auth: how the server authenticates, for the reader
+[[agents.mcp_servers]]
+name = "context7"
+type = "http"
+url = "https://mcp.context7.com/mcp"
+headers_helper = "context7-mcp-headers"
+auth = "API key from ~/.config/context7/api-key, rendered from 1Password"
+
+[[agents.mcp_servers]]
+name = "qonto"
+when = "user_veberarnaud"
+type = "http"
+url = "https://mcp.qonto.com/mcp"
+auth = "OAuth: /mcp in Claude Code, `codex mcp login qonto`"
+
+[[agents.mcp_servers]]
+name = "plaud"
+when = "user_veberarnaud"
+type = "stdio"
+command = "npx"
+args = ["-y", "@plaud-ai/mcp@latest"]
+auth = "OAuth in the browser on first use"
+
+[[agents.mcp_servers]]
+name = "finary"
+when = "user_veberarnaud"
+type = "http"
+url = "https://public-api.finary.com/mcp"
+auth = "OAuth (read-only): /mcp in Claude Code, `codex mcp login finary`"
+
+[[agents.mcp_servers]]
+name = "dmc"
+type = "http"
+url_op = "op://Personal/DMC/website"
+url = "/api/mcp"
+headers_helper = "dmc-mcp-headers"
+auth = "x-api-key from ~/.config/dmc/api-key, rendered from 1Password"
+
+[[agents.mcp_servers]]
+name = "datadog"
+when = "project_eurosport"
+type = "http"
+url = "https://mcp.datadoghq.eu/v1/mcp?toolsets=all"
+auth = "OAuth (EU site): /mcp in Claude Code, `codex mcp login datadog`"

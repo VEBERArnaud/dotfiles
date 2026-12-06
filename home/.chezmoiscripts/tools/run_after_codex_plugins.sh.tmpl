@@ -50,12 +50,12 @@ add_marketplace() {
     fi
 }
 
-{{ if .project_eurosport -}}
-# Private repo: HTTPS clone has no credential helper, use SSH (1Password agent)
-add_marketplace "eurosport" "git@github.com:vbr-tech/eurosport-cc.git"
+# Marketplaces and plugins: home/.chezmoidata/agents.toml
+{{ range .agents.marketplaces -}}
+{{ if or (not (get . "when")) (index $ (get . "when")) -}}
+add_marketplace {{ .name | squote }} {{ .codex | squote }}
 {{ end -}}
-add_marketplace "claude-plugins-official" "anthropics/claude-plugins-official"
-
+{{ end }}
 # Refresh all Git marketplace snapshots; installed plugins follow the
 # refreshed revision
 log_info "  Upgrading marketplaces..."
@@ -65,16 +65,12 @@ else
     log_warn "  Failed to upgrade marketplaces"
 fi
 
-# Plugins to install (same set as Claude Code, minus LSP plugins which are
-# Claude-specific: rust-analyzer-lsp, swift-lsp)
+# Plugins to install: the Claude Code set minus the LSP plugins (claude_only)
 plugins=(
-    "mattpocock-skills@claude-plugins-official"
-{{- if .project_eurosport }}
-    "eurosport@eurosport"
-    "js-to-ts-converter@eurosport"
-{{- end }}
-{{- if .with_javascript }}
-    "frontend-design@claude-plugins-official"
+{{- range .agents.plugins }}
+{{-   if and (not (get . "claude_only")) (or (not (get . "when")) (index $ (get . "when"))) }}
+    {{ .id | squote }}
+{{-   end }}
 {{- end }}
 )
 

@@ -117,20 +117,12 @@ MANAGED='{
       }
     ]
   }
+{{- /* Plugins: home/.chezmoidata/agents.toml */ -}}
 {{- $plugins := list -}}
-{{- $plugins = append $plugins "    \"mattpocock-skills@claude-plugins-official\": true" -}}
-{{- if .project_eurosport -}}
-{{-   $plugins = append $plugins "    \"eurosport@eurosport\": true" -}}
-{{-   $plugins = append $plugins "    \"js-to-ts-converter@eurosport\": true" -}}
-{{- end -}}
-{{- if .with_javascript -}}
-{{-   $plugins = append $plugins "    \"frontend-design@claude-plugins-official\": true" -}}
-{{- end -}}
-{{- if .with_rust -}}
-{{-   $plugins = append $plugins "    \"rust-analyzer-lsp@claude-plugins-official\": true" -}}
-{{- end -}}
-{{- if .with_swift -}}
-{{-   $plugins = append $plugins "    \"swift-lsp@claude-plugins-official\": true" -}}
+{{- range .agents.plugins -}}
+{{-   if or (not (get . "when")) (index $ (get . "when")) -}}
+{{-     $plugins = append $plugins (printf "    %s: true" (toJson .id)) -}}
+{{-   end -}}
 {{- end -}}
 {{- if gt (len $plugins) 0 }},
   "enabledPlugins": {

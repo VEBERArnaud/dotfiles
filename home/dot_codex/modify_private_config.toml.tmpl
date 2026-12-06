@@ -7,12 +7,14 @@ in MANAGED are enforced by chezmoi; every other line is passed through
 untouched so the app-owned sections never show up in `chezmoi diff`.
 
 The MCP servers themselves are added by run_after_codex_mcp.sh.tmpl with
-`codex mcp add`, except `dmc`: that command cannot declare a headers
-helper, so its section is enforced here. Its URL is read from 1Password
-when chezmoi renders this script, and the API key is not in it —
-`http_headers_helper` runs ~/.local/bin/dmc-mcp-headers on every
-connection, which reads ~/.config/dmc/api-key, rendered from 1Password by
-chezmoi.
+`codex mcp add`, except those of home/.chezmoidata/agents.toml with a
+headers helper (dmc, context7): that command cannot declare one, so their
+sections are enforced here. A URL kept in 1Password (dmc) is read when
+chezmoi renders this script, and no API key is in it —
+`http_headers_helper` runs a script of ~/.local/bin on every connection,
+which reads the key from ~/.config/<server>/api-key, rendered from
+1Password by chezmoi. The stdio keys of an earlier definition of these
+servers (command, args...) are dropped.
 """
 
 import re
@@ -33,19 +35,29 @@ MANAGED = {
     "sandbox_workspace_write": {
         "network_access": "true",
     },
-{{- /* The instance URL lives in 1Password, not in this repository; CI has
-       no session, so the section is simply absent there. */ -}}
-{{- $dmcUrl := "" }}
-{{- if not (env "CI") }}
-{{-   $dmcUrl = onepasswordRead "op://Personal/DMC/website" | trimSuffix "/" }}
-{{- end }}
-{{- if $dmcUrl }}
-    "mcp_servers.dmc": {
-        "url": '"{{ $dmcUrl }}/api/mcp"',
-        "http_headers_helper": '"{{ .chezmoi.homeDir }}/.local/bin/dmc-mcp-headers"',
+{{- /* A URL base in 1Password: CI has no session, so the section is simply
+       absent there. */ -}}
+{{- range .agents.mcp_servers }}
+{{-   if and (get . "headers_helper") (or (not (get . "when")) (index $ (get . "when"))) }}
+{{-     $url := .url }}
+{{-     if get . "url_op" }}
+{{-       $url = "" }}
+{{-       if not (env "CI") }}
+{{-         $url = printf "%s%s" (onepasswordRead .url_op | trimSuffix "/") .url }}
+{{-       end }}
+{{-     end }}
+{{-     if $url }}
+    "mcp_servers.{{ .name }}": {
+        "url": '"{{ $url }}"',
+        "http_headers_helper": '"{{ $.chezmoi.homeDir }}/.local/bin/{{ .headers_helper }}"',
     },
+{{-     end }}
+{{-   end }}
 {{- end }}
 }
+
+# Keys of a stdio server, dropped from the MCP server sections managed here
+STDIO_KEYS = {"command", "args", "env", "env_vars", "cwd"}
 
 SECTION_RE = re.compile(r"^\s*\[([^\]]+)\]")
 KEY_RE = re.compile(r"^\s*([A-Za-z0-9_-]+)\s*=")
@@ -64,8 +76,13 @@ def main():
     pending = {section: dict(keys) for section, keys in MANAGED.items()}
     section = None
     out = []
+    skipping_array = False
 
     for line in sys.stdin.read().splitlines():
+        # The rest of a multi-line array of a dropped key
+        if skipping_array:
+            skipping_array = "]" not in line
+            continue
         section_match = SECTION_RE.match(line)
         if section_match:
             out.extend(flush_missing(pending, section))
@@ -73,6 +90,15 @@ def main():
             out.append(line)
             continue
         key_match = KEY_RE.match(line)
+        if (
+            key_match
+            and section in MANAGED
+            and str(section).startswith("mcp_servers.")
+            and key_match.group(1) in STDIO_KEYS
+        ):
+            value = line.split("=", 1)[1].strip()
+            skipping_array = value.startswith("[") and "]" not in value
+            continue
         if key_match and key_match.group(1) in pending.get(section, {}):
             key = key_match.group(1)
             out.append(f"{key} = {pending[section].pop(key)}")

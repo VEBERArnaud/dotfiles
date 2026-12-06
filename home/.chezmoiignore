@@ -18,6 +18,7 @@
     ".chezmoiscripts/security/gpg_import.sh"
     ".chezmoiscripts/tools/gws_auth.sh"
     ".config/.jira"
+    ".config/context7/api-key"
     ".config/dmc/api-key"
     ".npmrc"
     ".okta_aws_login_config"

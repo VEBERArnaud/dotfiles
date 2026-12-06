@@ -6,148 +6,123 @@ set -euo pipefail
 # Include common functions
 {{ template "common.tmpl" . }}
 
+# MCP servers of Claude Code, user scope. The list lives in
+# home/.chezmoidata/agents.toml, shared with run_after_codex_mcp.sh.tmpl.
+
 # Check Claude CLI
 if ! check_command claude; then
     log_warn "Claude Code CLI not found. Skipping MCP servers configuration."
     exit 0
 fi
 
-# Check npx (requires Node.js)
-if ! check_command npx; then
-    log_warn "npx not found (Node.js required). Skipping MCP servers configuration."
-    exit 0
-fi
-
-# Check 1Password CLI for API keys
-if ! check_command op; then
-    log_warn "1Password CLI not found. Skipping MCP servers configuration."
-    exit 0
-fi
-
-# Check if signed in to 1Password
-if ! op whoami &>/dev/null; then
-    log_warn "Not signed in to 1Password. Skipping MCP servers configuration."
-    exit 0
-fi
-
 log_info "Configuring Claude MCP servers..."
 
-# Check if MCP server is already installed
-mcp_exists() {
-    local name="$1"
-    grep -q "^${name}:" <<<"$(claude mcp list 2>/dev/null)"
+# The user-scope servers as configured, read once from ~/.claude.json:
+# `claude mcp list` health-checks every server on each call
+CLAUDE_JSON="${CLAUDE_CONFIG_DIR:-${HOME}}/.claude.json"
+configured='{}'
+if [[ -f "${CLAUDE_JSON}" ]]; then
+    configured=$(jq -c '.mcpServers // {}' "${CLAUDE_JSON}" 2>/dev/null || echo '{}')
+fi
+
+# The current definition of a server, empty when it is not configured
+configured_server() {
+    jq -c --arg name "${1}" '.[$name] // empty' <<<"${configured}"
 }
 
-# Add chrome-devtools MCP server
-if mcp_exists "chrome-devtools"; then
-    log_info "  MCP server chrome-devtools already configured"
-else
-    log_info "  Adding MCP server: chrome-devtools..."
-    if claude mcp add "chrome-devtools" --scope user -- npx chrome-devtools-mcp@latest --executablePath "{{ .chezmoi.homeDir }}/Applications/Google Chrome.app/Contents/MacOS/Google Chrome" &>/dev/null; then
-        log_success "  chrome-devtools added"
-    else
-        log_error "  Failed to add chrome-devtools"
-    fi
-fi
-
-# Add context7 MCP server (requires API key from 1Password)
-if mcp_exists "context7"; then
-    log_info "  MCP server context7 already configured"
-else
-    CONTEXT7_API_KEY=$(op read "op://Personal/context7/API_KEY")
-    log_info "  Adding MCP server: context7..."
-    if claude mcp add "context7" --scope user -- npx -y @upstash/context7-mcp --api-key "${CONTEXT7_API_KEY}" &>/dev/null; then
-        log_success "  context7 added"
-    else
-        log_error "  Failed to add context7"
-    fi
-fi
-
-{{ if .user_veberarnaud -}}
-# Add qonto MCP server (remote, OAuth login via /mcp)
-if mcp_exists "qonto"; then
-    log_info "  MCP server qonto already configured"
-else
-    log_info "  Adding MCP server: qonto..."
-    if claude mcp add "qonto" --scope user --transport http https://mcp.qonto.com/mcp &>/dev/null; then
-        log_success "  qonto added"
-    else
-        log_error "  Failed to add qonto"
-    fi
-fi
-
-# Add plaud MCP server (OAuth login in the browser on first use)
-if mcp_exists "plaud"; then
-    log_info "  MCP server plaud already configured"
-else
-    log_info "  Adding MCP server: plaud..."
-    if claude mcp add "plaud" --scope user -- npx -y @plaud-ai/mcp@latest &>/dev/null; then
-        log_success "  plaud added"
-    else
-        log_error "  Failed to add plaud"
-    fi
-fi
-
-# Add finary MCP server (remote, read-only, OAuth login via /mcp)
-if mcp_exists "finary"; then
-    log_info "  MCP server finary already configured"
-else
-    log_info "  Adding MCP server: finary..."
-    if claude mcp add "finary" --scope user --transport http https://public-api.finary.com/mcp &>/dev/null; then
-        log_success "  finary added"
-    else
-        log_error "  Failed to add finary"
-    fi
-fi
-
-# Add dougs MCP server (remote, OAuth login via /mcp)
-if mcp_exists "dougs"; then
-    log_info "  MCP server dougs already configured"
-else
-    log_info "  Adding MCP server: dougs..."
-    if claude mcp add "dougs" --scope user --transport http https://app.dougs.fr/mcp &>/dev/null; then
-        log_success "  dougs added"
-    else
-        log_error "  Failed to add dougs"
-    fi
-fi
-
-{{ end -}}
-# Add dmc MCP server (the DMC instance, x-api-key auth). The instance URL
-# lives in 1Password, not in this repository. The key is not in the entry
-# either: `headersHelper` runs ~/.local/bin/dmc-mcp-headers on every
-# connection, which reads ~/.config/dmc/api-key, rendered from 1Password by
-# chezmoi — so a rotated key needs no re-add here, only `chezmoi apply`.
-if mcp_exists "dmc"; then
-    log_info "  MCP server dmc already configured"
-else
-    DMC_URL="$(op read "op://Personal/DMC/website" 2>/dev/null || true)"
-    if [[ -z "${DMC_URL}" ]]; then
-        log_warn "  DMC URL not found in 1Password (op://Personal/DMC/website). Skipping dmc."
-    else
-        log_info "  Adding MCP server: dmc..."
-        if claude mcp add-json "dmc" --scope user "{\"type\":\"http\",\"url\":\"${DMC_URL%/}/api/mcp\",\"headersHelper\":\"{{ .chezmoi.homeDir }}/.local/bin/dmc-mcp-headers\"}" &>/dev/null; then
-            log_success "  dmc added"
+# 1Password is only needed by the servers whose URL lives there
+op_ready=""
+ensure_op() {
+    if [[ -z "${op_ready}" ]]; then
+        if check_command op && op whoami &>/dev/null; then
+            op_ready=yes
         else
-            log_error "  Failed to add dmc"
+            op_ready=no
         fi
     fi
-fi
+    [[ "${op_ready}" == "yes" ]]
+}
 
-{{ if .project_eurosport -}}
-# Add datadog MCP server (remote, EU site, OAuth login via /mcp)
-if mcp_exists "datadog"; then
-    log_info "  MCP server datadog already configured"
-else
-    log_info "  Adding MCP server: datadog..."
-    if claude mcp add "datadog" --scope user --transport http "https://mcp.datadoghq.eu/v1/mcp?toolsets=all" &>/dev/null; then
-        log_success "  datadog added"
-    else
-        log_error "  Failed to add datadog"
+# Add a server, or replace it when its definition changed
+# Usage: configure_server <name> <json> [<op reference of the URL base>]
+configure_server() {
+    local name="${1}"
+    local definition="${2}"
+    local url_op="${3:-}"
+    local current base command
+
+    if [[ -n "${url_op}" ]]; then
+        if ! ensure_op; then
+            log_warn "  1Password CLI not available or not signed in. Skipping ${name}."
+            return 0
+        fi
+        base="$(op read "${url_op}" 2>/dev/null || true)"
+        if [[ -z "${base}" ]]; then
+            log_warn "  URL not found in 1Password (${url_op}). Skipping ${name}."
+            return 0
+        fi
+        definition=$(jq -c --arg base "${base%/}" '.url = $base + .url' <<<"${definition}")
     fi
-fi
 
+    command=$(jq -r '.command // empty' <<<"${definition}")
+    if [[ -n "${command}" ]] && ! check_command "${command}"; then
+        log_warn "  ${command} not found. Skipping ${name}."
+        return 0
+    fi
+
+    current=$(configured_server "${name}")
+    if [[ -n "${current}" ]]; then
+        # Every key of the definition matches: up to date
+        if jq -e --argjson want "${definition}" \
+            '. as $have | $want | to_entries | all(.value == $have[.key])' <<<"${current}" &>/dev/null; then
+            log_info "  MCP server ${name} already configured"
+            return 0
+        fi
+        log_info "  MCP server ${name} changed, replacing it..."
+        claude mcp remove --scope user "${name}" &>/dev/null || true
+    else
+        log_info "  Adding MCP server: ${name}..."
+    fi
+
+    if claude mcp add-json "${name}" --scope user "${definition}" &>/dev/null; then
+        log_success "  ${name} configured"
+    else
+        log_error "  Failed to configure ${name}"
+    fi
+}
+
+# Remove a server no longer managed here
+remove_server() {
+    local name="${1}"
+    [[ -n "$(configured_server "${name}")" ]] || return 0
+    log_info "  Removing MCP server: ${name}..."
+    if claude mcp remove --scope user "${name}" &>/dev/null; then
+        log_success "  ${name} removed"
+    else
+        log_error "  Failed to remove ${name}"
+    fi
+}
+
+{{ range .agents.removed_mcp_servers -}}
+remove_server {{ . | squote }}
 {{ end -}}
+{{- range .agents.mcp_servers }}
+{{- if or (not (get . "when")) (index $ (get . "when")) }}
+{{- $def := dict "type" .type }}
+{{- if eq .type "stdio" }}
+{{-   $def = merge $def (dict "command" .command "args" .args) }}
+{{- else }}
+{{-   $def = merge $def (dict "url" .url) }}
+{{-   if get . "headers_helper" }}
+{{-     $def = merge $def (dict "headersHelper" (printf "%s/.local/bin/%s" $.chezmoi.homeDir .headers_helper)) }}
+{{-   end }}
+{{- end }}
+
+# {{ .name }}: {{ .auth }}
+configure_server {{ .name | squote }} {{ toJson $def | squote }}{{ if get . "url_op" }} {{ .url_op | squote }}{{ end }}
+{{- end }}
+{{- end }}
+
 log_success "Claude MCP servers configuration complete"
 
 {{- end -}}
