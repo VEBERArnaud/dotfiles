@@ -21,7 +21,7 @@
 -}}
 
 # SSH keys (only on specific hosts)
-{{- if not .has_ssh_key }}
+{{- if not (dig "has_ssh_key" false .) }}
 {{- range $sshFiles }}
 {{ . }}
 {{- end }}
