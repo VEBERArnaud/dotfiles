@@ -26,32 +26,18 @@ fi
 
 log_info "Configuring Claude Code plugins..."
 
-# Check if a marketplace is already added
-marketplace_exists() {
-    local name="$1"
-    grep -q "❯ ${name}" <<<"$(claude plugin marketplace list 2>/dev/null)"
-}
+# Plugins and marketplaces: home/.chezmoidata/agents.toml. Enabling is not
+# done here: modify_settings.json.tmpl enforces enabledPlugins.
 
-# Check if a plugin is installed
-plugin_installed() {
-    local name="$1"
-    grep -q "❯ ${name}" <<<"$(claude plugin list 2>/dev/null)"
-}
-
-# Check if a plugin is enabled
-plugin_enabled() {
-    local name="$1"
-    local output
-    output=$(claude plugin list 2>/dev/null)
-    # Check that the plugin line is followed by "Status: ✔ enabled"
-    grep -q "✔ enabled" <<<"$(awk "/❯ ${name}/{found=1} found && /Status:/{print; exit}" <<<"${output}")"
-}
+# Configured marketplaces and installed plugins, read once
+marketplaces=$(claude plugin marketplace list --json 2>/dev/null | jq -r '.[].name' 2>/dev/null || true)
+installed=$(claude plugin list --json 2>/dev/null | jq -r '.[].id' 2>/dev/null || true)
 
 # Add a marketplace if not already configured
 add_marketplace() {
     local name="$1"
     local repo="$2"
-    if marketplace_exists "${name}"; then
+    if grep -qxF "${name}" <<<"${marketplaces}"; then
         log_info "  Marketplace ${name} already configured"
     else
         log_info "  Adding marketplace: ${name}..."
@@ -63,11 +49,11 @@ add_marketplace() {
     fi
 }
 
-{{ if .project_eurosport -}}
-add_marketplace "eurosport" "vbr-tech/eurosport-cc"
+{{ range .agents.marketplaces -}}
+{{ if or (not (get . "when")) (index $ (get . "when")) -}}
+add_marketplace {{ .name | squote }} {{ .claude | squote }}
 {{ end -}}
-add_marketplace "claude-plugins-official" "anthropics/claude-plugins-official"
-
+{{ end }}
 # Refresh all marketplaces so plugin updates are visible
 log_info "  Updating marketplaces..."
 if claude plugin marketplace update &>/dev/null; then
@@ -76,27 +62,18 @@ else
     log_warn "  Failed to update marketplaces"
 fi
 
-# Plugins to install and enable
+# Plugins to install
 plugins=(
-    "mattpocock-skills@claude-plugins-official"
-{{- if .project_eurosport }}
-    "eurosport@eurosport"
-    "js-to-ts-converter@eurosport"
-{{- end }}
-{{- if .with_javascript }}
-    "frontend-design@claude-plugins-official"
-{{- end }}
-{{- if .with_rust }}
-    "rust-analyzer-lsp@claude-plugins-official"
-{{- end }}
-{{- if .with_swift }}
-    "swift-lsp@claude-plugins-official"
+{{- range .agents.plugins }}
+{{-   if or (not (get . "when")) (index $ (get . "when")) }}
+    {{ .id | squote }}
+{{-   end }}
 {{- end }}
 )
 
 for plugin in "${plugins[@]}"; do
     # Install if not installed, update otherwise
-    if plugin_installed "${plugin}"; then
+    if grep -qxF "${plugin}" <<<"${installed}"; then
         if claude plugin update "${plugin}" </dev/null &>/dev/null; then
             log_info "  Plugin ${plugin} up to date"
         else
@@ -108,19 +85,6 @@ for plugin in "${plugins[@]}"; do
             log_success "  Plugin ${plugin} installed"
         else
             log_error "  Failed to install plugin ${plugin}"
-            continue
-        fi
-    fi
-
-    # Enable if not enabled
-    if plugin_enabled "${plugin}"; then
-        log_info "  Plugin ${plugin} already enabled"
-    else
-        log_info "  Enabling plugin: ${plugin}..."
-        if claude plugin enable "${plugin}" &>/dev/null; then
-            log_success "  Plugin ${plugin} enabled"
-        else
-            log_error "  Failed to enable plugin ${plugin}"
         fi
     fi
 done

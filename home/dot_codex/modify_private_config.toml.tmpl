@@ -7,12 +7,16 @@ in MANAGED are enforced by chezmoi; every other line is passed through
 untouched so the app-owned sections never show up in `chezmoi diff`.
 
 The MCP servers themselves are added by run_after_codex_mcp.sh.tmpl with
-`codex mcp add`, except `dmc`: that command cannot declare a headers
-helper, so its section is enforced here. Its URL is read from 1Password
-when chezmoi renders this script, and the API key is not in it —
-`http_headers_helper` runs ~/.local/bin/dmc-mcp-headers on every
-connection, which reads ~/.config/dmc/api-key, rendered from 1Password by
-chezmoi.
+`codex mcp add`, except those of home/.chezmoidata/agents.toml with a
+headers helper (dmc, context7): that command cannot declare one, so their
+sections are enforced here. A URL kept in 1Password (dmc) is read when
+chezmoi renders this script, and no API key is in it —
+`http_headers_helper` runs a script of ~/.local/bin on every connection,
+which reads the key from ~/.config/<server>/api-key, rendered from
+1Password by chezmoi. The stdio-only keys an earlier definition left in
+these tables (command, args, env...) are dropped; their other keys
+(enabled, tool settings...) are kept. Written for the layout Codex itself
+produces, not for any hand-crafted TOML.
 """
 
 import re
@@ -33,22 +37,80 @@ MANAGED = {
     "sandbox_workspace_write": {
         "network_access": "true",
     },
-{{- /* The instance URL lives in 1Password, not in this repository; CI has
-       no session, so the section is simply absent there. */ -}}
-{{- $dmcUrl := "" }}
-{{- if not (env "CI") }}
-{{-   $dmcUrl = onepasswordRead "op://Personal/DMC/website" | trimSuffix "/" }}
-{{- end }}
-{{- if $dmcUrl }}
-    "mcp_servers.dmc": {
-        "url": '"{{ $dmcUrl }}/api/mcp"',
-        "http_headers_helper": '"{{ .chezmoi.homeDir }}/.local/bin/dmc-mcp-headers"',
+{{- /* A URL base in 1Password: CI has no session, so the section is simply
+       absent there. */ -}}
+{{- range .agents.mcp_servers }}
+{{-   if and (get . "headers_helper") (or (not (get . "when")) (index $ (get . "when"))) }}
+{{-     $url := .url }}
+{{-     if get . "url_op" }}
+{{-       $url = "" }}
+{{-       if not (env "CI") }}
+{{-         $url = printf "%s%s" (onepasswordRead .url_op | trimSuffix "/") .url }}
+{{-       end }}
+{{-     end }}
+{{-     if $url }}
+    "mcp_servers.{{ .name }}": {
+        "url": '"{{ $url }}"',
+        "http_headers_helper": '"{{ $.chezmoi.homeDir }}/.local/bin/{{ .headers_helper }}"',
     },
+{{-     end }}
+{{-   end }}
 {{- end }}
 }
 
-SECTION_RE = re.compile(r"^\s*\[([^\]]+)\]")
+# Keys only a stdio server has: dropped from the managed (HTTP) server
+# tables, with their subtables ([mcp_servers.<name>.env]). Every other key
+# (enabled, enabled_tools, timeouts...) and subtable (tools) is kept.
+STDIO_KEYS = {"command", "args", "env", "env_vars", "cwd"}
+
+SECTION_RE = re.compile(r"^\s*\[([^\[\]]+)\]\s*(#.*)?$")
 KEY_RE = re.compile(r"^\s*([A-Za-z0-9_-]+)\s*=")
+NAME_PART_RE = re.compile(r'\s*(?:"((?:[^"\\]|\\.)*)"|\'([^\']*)\'|([A-Za-z0-9_-]+))\s*(\.|$)')
+# MANAGED table names, as their parts
+MANAGED_PARTS = {tuple(name.split(".")): name for name in MANAGED if name}
+
+
+def section_parts(raw):
+    """Parts of a table name, quotes removed: [mcp_servers."context7"] is
+    ("mcp_servers", "context7"), [mcp_servers."context7.extra"] is
+    ("mcp_servers", "context7.extra"). None when it cannot be read."""
+    parts, pos = [], 0
+    while pos < len(raw):
+        match = NAME_PART_RE.match(raw, pos)
+        if not match or match.end() == pos:
+            return None
+        parts.append(next(g for g in match.groups()[:3] if g is not None))
+        pos = match.end()
+    return tuple(parts)
+
+
+def stdio_subtable(parts):
+    """True for a stdio-only subtable of a managed MCP server table."""
+    for managed in MANAGED_PARTS:
+        if (
+            managed[0] == "mcp_servers"
+            and len(parts) > len(managed)
+            and parts[: len(managed)] == managed
+            and parts[len(managed)] in STDIO_KEYS
+        ):
+            return True
+    return False
+
+
+def bracket_depth(text):
+    """Open [ and { minus closed ones, outside strings (rough)."""
+    depth, quote = 0, None
+    for char in text:
+        if quote:
+            if char == quote:
+                quote = None
+        elif char in "\"'":
+            quote = char
+        elif char in "[{":
+            depth += 1
+        elif char in "]}":
+            depth -= 1
+    return depth
 
 
 def flush_missing(pending, section):
@@ -60,26 +122,54 @@ def flush_missing(pending, section):
     return lines
 
 
+def flush_into(out, pending, section):
+    """Missing keys of a section, before its trailing blank lines."""
+    blanks = 0
+    while out and not out[-1].strip():
+        out.pop()
+        blanks += 1
+    out.extend(flush_missing(pending, section))
+    out.extend([""] * blanks)
+
+
 def main():
     pending = {section: dict(keys) for section, keys in MANAGED.items()}
     section = None
+    dropping = False
+    depth = 0
     out = []
 
     for line in sys.stdin.read().splitlines():
+        # The rest of a multi-line value of a dropped key
+        if depth > 0:
+            depth += bracket_depth(line)
+            continue
         section_match = SECTION_RE.match(line)
-        if section_match:
-            out.extend(flush_missing(pending, section))
-            section = section_match.group(1)
-            out.append(line)
+        if section_match or line.lstrip().startswith("[["):
+            flush_into(out, pending, section)
+            parts = section_parts(section_match.group(1)) if section_match else None
+            section = MANAGED_PARTS.get(parts, line)
+            dropping = parts is not None and stdio_subtable(parts)
+            if not dropping:
+                out.append(line)
+            continue
+        if dropping:
             continue
         key_match = KEY_RE.match(line)
         if key_match and key_match.group(1) in pending.get(section, {}):
             key = key_match.group(1)
             out.append(f"{key} = {pending[section].pop(key)}")
+        elif (
+            key_match
+            and key_match.group(1) in STDIO_KEYS
+            and section in MANAGED
+            and str(section).startswith("mcp_servers.")
+        ):
+            depth = bracket_depth(line.split("=", 1)[1])
         else:
             out.append(line)
 
-    out.extend(flush_missing(pending, section))
+    flush_into(out, pending, section)
     for missing_section, keys in pending.items():
         if keys and missing_section is not None:
             out.extend(["", f"[{missing_section}]"])

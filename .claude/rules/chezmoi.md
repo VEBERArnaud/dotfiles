@@ -65,6 +65,7 @@ Available in `.tmpl` files via `{{ .variable }}`:
 ### Pinned data
 
 - `.dmc.app.version`, `.dmc.app.sha256`: DMC.app release, from `home/.chezmoidata/dmc.toml`
+- `.agents.marketplaces`, `.agents.plugins`, `.agents.mcp_servers`, `.agents.removed_mcp_servers`: Claude Code and Codex plugins and MCP servers, from `home/.chezmoidata/agents.toml`
 
 ## Scripts
 
@@ -112,13 +113,13 @@ Symlink template content (one line, no trailing newline):
 
 ### MCP servers
 
-Add to both `tools/run_after_claude_mcp.sh.tmpl` (`claude mcp add --scope user`) and `tools/run_after_codex_mcp.sh.tmpl` (`codex mcp add`), same command and arguments.
+Add a `[[agents.mcp_servers]]` entry to `home/.chezmoidata/agents.toml` (`type` stdio or http, `when` for a flag): `tools/run_after_claude_mcp.sh.tmpl` (`claude mcp add-json --scope user`) and `tools/run_after_codex_mcp.sh.tmpl` (`codex mcp add`) are generated from it. A server whose definition changed is removed and re-added; a server to drop goes to `removed_mcp_servers`, which the scripts remove from existing installs.
 
-Remote HTTP servers: `claude mcp add --transport http <name> <url>` on the Claude side, the `mcp_add_http` helper on the Codex side (`codex mcp add --url` blocks on an interactive OAuth login). OAuth login is done afterwards by the user: `/mcp` in Claude Code, `codex mcp login <name>` for Codex.
+Remote HTTP servers: on the Codex side the `mcp_add_http` helper (`codex mcp add --url` blocks on an interactive OAuth login). OAuth login is done afterwards by the user: `/mcp` in Claude Code, `codex mcp login <name>` for Codex. API keys never go on a command line: a `headers_helper` script in `~/.local/bin` reads the key from a 600 file rendered from 1Password (`~/.config/<server>/api-key`, listed in `.chezmoiignore` for CI); Codex cannot declare a helper with `codex mcp add`, so those servers are written by `home/dot_codex/modify_private_config.toml.tmpl`.
 
 ### Plugins
 
-Add to `tools/run_after_claude_plugins.sh.tmpl` and `home/dot_claude/modify_settings.json.tmpl` (`enabledPlugins`), then to `tools/run_after_codex_plugins.sh.tmpl` under the same feature flag. Codex reads Claude-format marketplaces (`.claude-plugin/marketplace.json`), so marketplace sources are shared. Exceptions: LSP plugins are Claude-only; private marketplaces use the SSH URL on the Codex side.
+Add a `[[agents.plugins]]` entry (and its `[[agents.marketplaces]]` if new) to `home/.chezmoidata/agents.toml`: `enabledPlugins` in `home/dot_claude/modify_settings.json.tmpl` and both plugin scripts are generated from it. Codex reads Claude-format marketplaces (`.claude-plugin/marketplace.json`), so marketplace sources are shared. Exceptions: LSP plugins are Claude-only (`claude_only = true`); private marketplaces use the SSH URL on the Codex side (`codex` source).
 
 ## External dependencies
 
