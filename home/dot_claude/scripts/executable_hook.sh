@@ -14,22 +14,24 @@ else
 fi
 
 # One jq call for every field a handler reads; @sh quotes each value, and
-# every value is coerced to a string (null: empty, other types: their JSON).
+# every value is coerced to a string (null: empty, other types: their JSON);
+# tool_input is read as an object ({} when it is anything else).
 # Invalid input (truncated JSON, not an object) is reported on stderr and the
 # hook exits 0 without a decision: a parsing error must not block the session.
 hook_event="" hook_cwd="" tool_name="" tool_command="" tool_file_path=""
 worktree_name="" worktree_path=""
 if ! fields=$(jq -r 'def s: if . == null then "" elif type == "string" then . else tojson end;
     if type != "object" then error("hook input is not a JSON object") else . end
+    | ((.tool_input | objects) // {}) as $tool
     | @sh "
 hook_event=\(.hook_event_name | s)
 hook_cwd=\(.cwd | s)
 tool_name=\(.tool_name | s)
-tool_command=\(.tool_input.command? | s)
-tool_file_path=\(.tool_input.file_path? // .tool_input.notebook_path? | s)
+tool_command=\($tool.command | s)
+tool_file_path=\($tool.file_path // $tool.notebook_path | s)
 worktree_name=\(.name | s)
 worktree_path=\(.worktree_path | s)
-"' <<< "${input}" 2>&1); then
+"' <<< "${input}" 2>&1) || [[ "${fields}" != *hook_event=* ]]; then
     echo "hook.sh: cannot parse the hook input, no decision taken: ${fields}" >&2
     exit 0
 fi
@@ -176,32 +178,54 @@ main_checkout_reason() {
 # Reading git commands out of a shell command line.
 #
 # Best effort, not a shell parser: a few simple rules catch the usual ways an
-# agent writes a command. git's own hooks (lefthook install) remain the real
-# gate; this only catches what they would not see, or would see too late.
+# agent writes a command, and a command they miss is let through (git's own
+# hooks, once lefthook is installed, remain the real gate). What must not
+# happen is a denial for text that is not run, so text is dropped first:
+#   - quoted strings are replaced by Q, even across lines (commit messages)
+#   - heredoc bodies (<<WORD ... WORD) are dropped
 #   - comments are dropped: an unquoted # at word start, to the end of line
-#   - the string argument of bash -c / sh -c / zsh -c is read as a command too
-#   - git's global options (-C <dir>, -c <key=val>, --git-dir=, --work-tree=)
-#     are skipped to find the subcommand
+# Commands run through bash -c '...' are not looked into.
+# git's global options (-C <dir>, -c <key=val>, --git-dir=, --work-tree=) are
+# skipped to find the subcommand.
 
-# The command without its comments, followed by the string argument of every
-# bash -c / sh -c / zsh -c it runs, one per line
+# The command with its quoted strings, heredoc bodies and comments dropped
 shell_commands() {
-    local text
-    # Quote state is kept across lines, so a # inside a multi-line quoted
-    # string (a commit message) is not taken for a comment
-    text=$(awk '
-        { out = ""; prev = " "
+    awk '
+        # Inside a heredoc body: skip up to its terminator line
+        heredoc != "" {
+            line = $0
+            if (dash) sub(/^\t+/, "", line)
+            if (line == heredoc) heredoc = ""
+            next
+        }
+        { if (q == "") out = ""
+          prev = " "
           for (i = 1; i <= length($0); i++) {
               c = substr($0, i, 1)
-              if (q != "") { if (c == q) q = "" }
-              else if (c == "\"" || c == "\047") q = c
-              else if (c == "#" && prev ~ /[[:space:];&|(]/) break
+              if (q != "") {
+                  if (c == "\\" && q == "\"") i++
+                  else if (c == q) { q = ""; out = out "Q"; prev = "Q" }
+                  continue
+              }
+              if (c == "\\") { out = out substr($0, i, 2); i++; prev = "x"; continue }
+              if (c == "\"" || c == "\047") { q = c; continue }
+              if (c == "#" && prev ~ /[[:space:];&|(]/) break
+              if (substr($0, i, 2) == "<<" && substr($0, i + 2, 1) != "<" \
+                  && match(substr($0, i), /^<<-?[ \t]*["\047]?[A-Za-z_][A-Za-z0-9_]*["\047]?/)) {
+                  word = substr($0, i, RLENGTH)
+                  dash = (substr(word, 3, 1) == "-")
+                  gsub(/^<<-?[ \t]*|["\047]/, "", word)
+                  pending = word
+                  i += RLENGTH - 1
+                  continue
+              }
               out = out c; prev = c
           }
-          print out }' <<< "${1}")
-    printf '%s\n' "${text}"
-    grep -oE "(^|[^[:alnum:]_])(ba|z)?sh[[:space:]]+-[a-z]*c[[:space:]]+(\"[^\"]*\"|'[^']*')" <<< "${text}" \
-        | sed -E "s/^.*sh[[:space:]]+-[a-z]*c[[:space:]]+[\"']//; s/[\"']\$//" || true
+          # A quote still open: the string goes on, on the next line
+          if (q == "") print out
+          if (pending != "") { heredoc = pending; pending = "" }
+        }
+        END { if (q != "") print out }' <<< "${1}"
 }
 
 # Skips git's global options in words[] (git at index 0): sets git_sub_index
@@ -266,16 +290,15 @@ git_write_targets() {
 }
 
 # The arguments of every git commit a shell command runs, one commit per
-# line. Quoted strings are blanked first: a message mentioning a flag, or
-# holding a ; or &&, is not read as part of the command.
+# line (quoted strings already blanked by shell_commands: a message mentioning
+# a flag, or holding a ; or &&, is not read as part of the command)
 git_commit_args() {
-    local stripped line words git_sub_index git_target
-    stripped=$(shell_commands "${1}" | sed -E "s/\"[^\"]*\"/Q/g; s/'[^']*'/Q/g")
+    local line words git_sub_index git_target
     while IFS= read -r line; do
         read -ra words <<< "${line}"
         git_globals
         [[ "${words[git_sub_index]:-}" == "commit" ]] && echo "commit ${words[*]:git_sub_index+1}"
-    done < <(git_invocations "${stripped}")
+    done < <(git_invocations "$(shell_commands "${1}")")
     return 0
 }
 
