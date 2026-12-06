@@ -13,8 +13,9 @@ sections are enforced here. A URL kept in 1Password (dmc) is read when
 chezmoi renders this script, and no API key is in it —
 `http_headers_helper` runs a script of ~/.local/bin on every connection,
 which reads the key from ~/.config/<server>/api-key, rendered from
-1Password by chezmoi. The stdio keys of an earlier definition of these
-servers (command, args...) are dropped.
+1Password by chezmoi. These server tables end up exactly as MANAGED
+defines them: keys it does not define (command, args...), subtables
+([mcp_servers.<name>.env]) and a repeated table (quoted name) are dropped.
 """
 
 import re
@@ -56,11 +57,51 @@ MANAGED = {
 {{- end }}
 }
 
-# Keys of a stdio server, dropped from the MCP server sections managed here
-STDIO_KEYS = {"command", "args", "env", "env_vars", "cwd"}
-
-SECTION_RE = re.compile(r"^\s*\[([^\]]+)\]")
+SECTION_RE = re.compile(r"^\s*\[([^\[\]]+)\]\s*(#.*)?$")
 KEY_RE = re.compile(r"^\s*([A-Za-z0-9_-]+)\s*=")
+NAME_PART_RE = re.compile(r'\s*(?:"((?:[^"\\]|\\.)*)"|\'([^\']*)\'|([A-Za-z0-9_-]+))\s*(\.|$)')
+
+
+def section_name(raw):
+    """Table name with its quotes removed: [mcp_servers."context7"] and
+    [mcp_servers.context7] are the same table."""
+    parts, pos = [], 0
+    while pos < len(raw):
+        match = NAME_PART_RE.match(raw, pos)
+        if not match or match.end() == pos:
+            return raw.strip()
+        parts.append(next(g for g in match.groups()[:3] if g is not None))
+        pos = match.end()
+    return ".".join(parts)
+
+
+def managed_server(section):
+    """The managed MCP server a table belongs to (its own table or a
+    subtable such as [mcp_servers.context7.env]), else None."""
+    if section is None:
+        return None
+    for name in MANAGED:
+        if name and name.startswith("mcp_servers.") and (
+            section == name or section.startswith(name + ".")
+        ):
+            return name
+    return None
+
+
+def bracket_depth(text):
+    """Open [ and { minus closed ones, outside strings (rough)."""
+    depth, quote = 0, None
+    for char in text:
+        if quote:
+            if char == quote:
+                quote = None
+        elif char in "\"'":
+            quote = char
+        elif char in "[{":
+            depth += 1
+        elif char in "]}":
+            depth -= 1
+    return depth
 
 
 def flush_missing(pending, section):
@@ -72,40 +113,56 @@ def flush_missing(pending, section):
     return lines
 
 
+def flush_into(out, pending, section):
+    """Missing keys of a section, before its trailing blank lines."""
+    blanks = 0
+    while out and not out[-1].strip():
+        out.pop()
+        blanks += 1
+    out.extend(flush_missing(pending, section))
+    out.extend([""] * blanks)
+
+
 def main():
     pending = {section: dict(keys) for section, keys in MANAGED.items()}
     section = None
+    # Inside a managed MCP server's subtable or repeated table: dropped
+    dropping = False
+    seen = set()
+    depth = 0
     out = []
-    skipping_array = False
 
     for line in sys.stdin.read().splitlines():
-        # The rest of a multi-line array of a dropped key
-        if skipping_array:
-            skipping_array = "]" not in line
+        # The rest of a multi-line value of a dropped key
+        if depth > 0:
+            depth += bracket_depth(line)
             continue
         section_match = SECTION_RE.match(line)
-        if section_match:
-            out.extend(flush_missing(pending, section))
-            section = section_match.group(1)
-            out.append(line)
+        if section_match or line.lstrip().startswith("[["):
+            flush_into(out, pending, section)
+            section = section_name(section_match.group(1)) if section_match else line
+            server = managed_server(section)
+            # A managed MCP server is exactly what MANAGED defines: its
+            # subtables (env...) and any repeat of its table are dropped
+            dropping = server is not None and (section != server or server in seen)
+            if server is not None:
+                seen.add(server)
+            if not dropping:
+                out.append(f"[{section}]" if server is not None else line)
+            continue
+        if dropping:
             continue
         key_match = KEY_RE.match(line)
-        if (
-            key_match
-            and section in MANAGED
-            and str(section).startswith("mcp_servers.")
-            and key_match.group(1) in STDIO_KEYS
-        ):
-            value = line.split("=", 1)[1].strip()
-            skipping_array = value.startswith("[") and "]" not in value
-            continue
         if key_match and key_match.group(1) in pending.get(section, {}):
             key = key_match.group(1)
             out.append(f"{key} = {pending[section].pop(key)}")
+        elif key_match and managed_server(section) is not None:
+            # A key the managed server does not define (command, args...)
+            depth = bracket_depth(line.split("=", 1)[1])
         else:
             out.append(line)
 
-    out.extend(flush_missing(pending, section))
+    flush_into(out, pending, section)
     for missing_section, keys in pending.items():
         if keys and missing_section is not None:
             out.extend(["", f"[{missing_section}]"])
