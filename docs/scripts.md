@@ -1,6 +1,6 @@
 # chezmoi scripts
 
-Scripts in `home/.chezmoiscripts/`. The header every script needs and the helpers of `common.tmpl` are in [`.claude/rules/chezmoi.md`](../.claude/rules/chezmoi.md) (section "Scripts").
+Scripts in `home/.chezmoiscripts/`. The header every script needs and the helpers of `common.tmpl` are in [`.claude/rules/chezmoi.md`](../.claude/rules/chezmoi.md) (section "Scripts"); the two DMC launch-agent scripts below (`run_onchange_after_dmc_agent`, `run_onchange_after_dmc_maintenance_agents`) leave `common.tmpl` out on purpose, so a helper edit never reruns them and restarts DMC.
 
 ## Pre-apply (`run_before_`)
 

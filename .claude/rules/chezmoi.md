@@ -110,6 +110,8 @@ set -euo pipefail
 {{ template "common.tmpl" . }}
 ```
 
+Exception: `tools/run_onchange_after_dmc_agent.sh.tmpl` and `tools/run_onchange_after_dmc_maintenance_agents.sh.tmpl` leave `common.tmpl` out on purpose: only a change of their rendered plists reruns them, so a helper edit never restarts DMC.
+
 ### Available functions from common.tmpl
 
 - `log_info`, `log_success`, `log_warn`, `log_error`
@@ -172,7 +174,7 @@ chezmoi apply
 # Apply with verbose output
 chezmoi apply -v
 
-# Force re-run all scripts and refresh externals
+# Apply without confirmation prompts and refresh externals (run_onchange_ scripts still rerun only when their content changes)
 chezmoi apply --force --refresh-externals
 
 # Preview rendered template
