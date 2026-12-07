@@ -1,3 +1,10 @@
+---
+paths:
+  - "home/**"
+  - ".agents/**"
+  - ".claude/skills/**"
+---
+
 # Chezmoi conventions
 
 ## Repository structure
@@ -40,31 +47,46 @@ Available in `.tmpl` files via `{{ .variable }}`:
 
 ### OS & Architecture
 
-- `.is_mac`, `.is_linux`, `.is_windows`, `.is_unix`
-- `.is_apple_silicon` (ARM64 Macs)
+- `is_mac`, `is_linux`, `is_windows`, `is_unix`
+- `is_apple_silicon` - True for ARM64 Macs
 
-### Users (hostname-based)
+### User Flags (hostname-based)
 
-- `.user_veberarnaud` (human user, GUI apps)
-- `.user_emmett` (AI agent, headless)
-- `.user_dmc` (DMC orchestrator host, headless)
+- `user_veberarnaud` - Human user (GUI apps, personal tools)
+- `user_emmett` - AI agent (headless, no GUI)
+- `user_dmc` - DMC orchestrator host (headless, runs agent sessions)
 
-### Projects (hostname-based)
+### Project Flags (hostname-based)
 
-- `.project_personal`, `.project_dmc`, `.project_emmett`, `.project_eurosport`, `.project_mega_lap`, `.project_vbr_tech`
+- `project_personal` - Personal machines
+- `project_dmc` - DMC project machines
+- `project_emmett` - Emmett project machines
+- `project_eurosport` - Eurosport work machines
+- `project_mega_lap` - Mega Lap project machines
+- `project_vbr_tech` - VBR Tech project machines
 
-### Peripherals (hostname-based)
+### Peripheral Flags (hostname-based)
 
-- `.has_elgato`, `.has_insta360`, `.has_scanner`
+- `has_elgato` - Elgato Stream Deck and Wave Link
+- `has_insta360` - Insta360 Link webcam
+- `has_scanner` - Fujitsu ScanSnap scanner
 
-### SSH key (hostname-based)
+### SSH Key Flag (hostname-based)
 
-- `.has_ssh_key`: host holding the Ed25519 key pair (`~/.ssh/id_ed25519`)
+- `has_ssh_key` - Host holding the Ed25519 key pair from 1Password (`~/.ssh/id_ed25519`, ignored elsewhere, checked by verify)
 
-### Feature flags
+### Feature Flags (conditional installation)
 
-- `.with_android`, `.with_aws`, `.with_consul`, `.with_docker`, `.with_javascript`
-- `.with_nomad`, `.with_packer`, `.with_rust`, `.with_swift`, `.with_terraform`
+- `with_android` - Android development environment (Android Studio, Temurin JDK)
+- `with_aws` - AWS CLI and tools
+- `with_consul` - HashiCorp Consul
+- `with_docker` - Docker and related tools
+- `with_javascript` - Node.js via nvm
+- `with_nomad` - HashiCorp Nomad
+- `with_packer` - HashiCorp Packer
+- `with_rust` - Rust development environment
+- `with_swift` - Swift development environment (enables Swift LSP plugin)
+- `with_terraform` - Terraform infrastructure tools
 
 ### Pinned data
 
@@ -87,6 +109,8 @@ Located in `home/.chezmoiscripts/`:
 set -euo pipefail
 {{ template "common.tmpl" . }}
 ```
+
+Exception: `tools/run_onchange_after_dmc_agent.sh.tmpl` and `tools/run_onchange_after_dmc_maintenance_agents.sh.tmpl` leave `common.tmpl` out on purpose: only a change of their rendered plists reruns them, so a helper edit never restarts DMC.
 
 ### Available functions from common.tmpl
 
@@ -129,15 +153,42 @@ Add a `[[agents.plugins]]` entry (and its `[[agents.marketplaces]]` if new) to `
 
 Defined in `home/.chezmoiexternal.toml`:
 
+- **zprezto** - Zsh framework
+- **tpm** - Tmux Plugin Manager
+- **vim-plug** - Vim plugin manager
+
+Rules:
+
 - Use `refreshPeriod = "720h"` (30 days) for non-pinned
 - Pin versions for critical tools (tpm, vim-plug)
 
 ## Common commands
 
 ```bash
-chezmoi diff              # Preview changes
-chezmoi apply -v          # Apply with verbose
-chezmoi cat ~/.file       # Show rendered template
-chezmoi data              # Show template variables
-chezmoi execute-template  # Debug templates
+# Preview changes without applying
+chezmoi diff
+
+# Apply all changes
+chezmoi apply
+
+# Apply with verbose output
+chezmoi apply -v
+
+# Apply without confirmation prompts and refresh externals (run_onchange_ scripts still rerun only when their content changes)
+chezmoi apply --force --refresh-externals
+
+# Preview rendered template
+chezmoi cat ~/.zprofile
+
+# Check available template data
+chezmoi data
+
+# Edit and apply immediately
+chezmoi edit --apply ~/.zshrc
+
+# Add new file to chezmoi
+chezmoi add ~/.newfile
+
+# Debug template rendering
+chezmoi execute-template '{{ .is_mac }}'
 ```
