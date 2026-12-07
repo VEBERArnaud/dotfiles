@@ -15,7 +15,7 @@ dotfiles/
 │   └── brew-add/             # /brew-add skill
 ├── .claude/                  # Project-scoped Claude Code config
 │   ├── rules/chezmoi.md      # Chezmoi conventions for this repo
-│   └── skills/               # Symlinks to ../.agents/skills/
+│   └── skills/               # Symlinks to ../../.agents/skills/<name>
 └── home/                     # Source directory for all dotfiles
     ├── .chezmoi.toml.tmpl            # Main config with feature flags
     ├── .chezmoiexternal.toml         # External dependencies (zprezto, tpm, vim-plug)
