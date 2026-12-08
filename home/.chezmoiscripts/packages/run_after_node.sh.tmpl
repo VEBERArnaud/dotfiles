@@ -51,6 +51,19 @@ fi
 log_info "Setting default Node.js version to {{ last $nodes }}..."
 nvm alias default {{ last $nodes }}
 
+# Keep only the newest installed version of each LTS line above
+keep_versions=()
+{{   range ($nodes) -}}
+keep_versions+=("$(nvm version "{{ . }}")")
+{{   end -}}
+for version_dir in "${NVM_DIR}"/versions/node/v*; do
+    [ -d "${version_dir}" ] || continue
+    version="$(basename "${version_dir}")"
+    [[ " ${keep_versions[*]} " == *" ${version} "* ]] && continue
+    log_info "Uninstalling Node.js ${version}..."
+    nvm uninstall "${version}"
+done
+
 # Sync global npm packages from default-packages
 nvm use default
 log_info "Updating global npm packages..."

@@ -4,13 +4,13 @@ Scripts in `home/.chezmoiscripts/`. The header every script needs and the helper
 
 ## Pre-apply (`run_before_`)
 
-- **`packages/run_before_darwin_homebrew.sh.tmpl`** - Installs Homebrew packages
+- **`packages/run_before_darwin_homebrew.sh.tmpl`** - Installs Homebrew packages, then uninstalls the ones not in its lists (`brew bundle cleanup --force`)
   - Packages defined inline as Go template lists, installed with `brew bundle` (no separate Brewfile)
   - Conditional packages based on feature flags
 
 ## Post-apply (`run_after_`)
 
-- **`packages/run_after_node.sh.tmpl`** - Installs Node.js LTS versions via nvm and the global packages of `dot_nvm/default-packages.tmpl`; `npm update -g` skips the held ones (`@dmc-ai/cli`, upgraded by hand)
+- **`packages/run_after_node.sh.tmpl`** - Installs Node.js LTS versions via nvm (uninstalls older versions, keeping the newest of each LTS line) and the global packages of `dot_nvm/default-packages.tmpl`; `npm update -g` skips the held ones (`@dmc-ai/cli`, upgraded by hand)
 - **`packages/run_after_rust.sh.tmpl`** - Installs Rust toolchains and components
 - **`security/run_after_gpg_import.sh.tmpl`** - Imports GPG key from 1Password (only when the key is missing)
 - **`system/darwin/run_after_autostart.sh.tmpl`** - Turns Docker Desktop autostart off, registers the Lasso and DMC.app login items (matched by path; only acts on what is missing)
