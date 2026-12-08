@@ -214,8 +214,7 @@ log_info "Trusting non-official taps..."
 brew trust --tap "{{ . }}"
 {{ end -}}
 
-log_info "Installing packages with brew bundle..."
-brew bundle --file=/dev/stdin <<EOF
+brewfile=$(cat <<EOF
 {{ range ($taps | sortAlpha | uniq) -}}
 tap "{{ . }}"
 {{ end -}}
@@ -230,6 +229,15 @@ cask "{{ . }}"
 mas "{{ index $mas_apps . }}", id: {{ . }}
 {{ end -}}
 EOF
+)
+
+log_info "Installing packages with brew bundle..."
+brew bundle --file=/dev/stdin <<< "${brewfile}"
+
+# Packages removed from the lists above, or installed by hand, are uninstalled
+# here: anything to keep goes in the lists
+log_info "Uninstalling packages not in the Brewfile..."
+brew bundle cleanup --force --file=/dev/stdin <<< "${brewfile}"
 
 log_info "Cleaning up..."
 brew cleanup
