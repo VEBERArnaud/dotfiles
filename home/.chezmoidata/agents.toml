@@ -23,10 +23,10 @@ codex = "anthropics/claude-plugins-official"
 [[agents.marketplaces]]
 name = "eurosport"
 when = "project_eurosport"
-claude = "vbr-tech/eurosport-cc"
+claude = "eurosport-cc/eurosport-cc"
 # Private repo: Codex clones over HTTPS without a credential helper, so it
 # uses SSH (1Password agent)
-codex = "git@github.com:vbr-tech/eurosport-cc.git"
+codex = "git@github.com:eurosport-cc/eurosport-cc.git"
 
 # Plugins. `claude_only`: LSP plugins, which Codex does not support.
 [[agents.plugins]]
