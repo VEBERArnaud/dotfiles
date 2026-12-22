@@ -2,8 +2,11 @@
 # delete their old targets by itself, and the drop-in directories would keep
 # sourcing them.
 
-# Pre-rename token files (now 40-eurosport-jira.sh and 41-things3.sh)
+# Pre-rename token file (now 40-eurosport-jira.sh)
 .zshenv.d/eurosport-jira.sh
+
+# things3-cli token file (both names), no longer used
+.zshenv.d/41-things3.sh
 .zshenv.d/things3.sh
 
 # Drop-ins removed or moved to ~/.zshrc
