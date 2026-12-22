@@ -33,3 +33,5 @@ tags
 # Direnv
 .envrc
 .envrc.override
+
+**/.claude/settings.local.json
