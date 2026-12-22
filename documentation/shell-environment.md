@@ -88,7 +88,6 @@ These files set environment variables that must be available in all shells, incl
 | ----------------------------------- | -------- | ------------------------------------------ | ----------------------------------------------- |
 | `20-dotenv.sh.tmpl`                 | Yes      | `.with_javascript`                         | Silences dotenv v17+ tips (`DOTENV_CONFIG_QUIET`) |
 | `private_40-eurosport-jira.sh.tmpl` | Yes      | `.project_eurosport` (`.chezmoiignore`), not in CI | Sets `JIRA_API_TOKEN` from 1Password (mode 600) |
-| `private_41-things3.sh.tmpl`        | Yes      | not in CI (`.chezmoiignore`)               | Sets `THINGS_AUTH_TOKEN` from 1Password (mode 600) |
 
 Files holding a token take the `private_` prefix, so chezmoi deploys them with mode 600.
 

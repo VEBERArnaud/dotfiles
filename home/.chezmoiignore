@@ -19,7 +19,6 @@
     ".ssh/id_ed25519.pub"
     ".ssh/config.local"
     ".zshenv.d/40-eurosport-jira.sh"
-    ".zshenv.d/41-things3.sh"
 -}}
 
 # SSH keys (only on specific hosts)
