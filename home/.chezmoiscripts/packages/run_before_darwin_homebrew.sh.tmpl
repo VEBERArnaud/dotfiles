@@ -207,14 +207,9 @@ retry brew update
 log_info "Upgrading existing packages..."
 retry brew upgrade
 
-log_info "Trusting non-official taps..."
-{{ range ($taps | sortAlpha | uniq) -}}
-brew trust --tap "{{ . }}"
-{{ end -}}
-
 brewfile=$(cat <<EOF
 {{ range ($taps | sortAlpha | uniq) -}}
-tap "{{ . }}"
+tap "{{ . }}", trusted: true
 {{ end -}}
 {{ range ($brews | sortAlpha | uniq) -}}
 brew "{{ . }}"
