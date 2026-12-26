@@ -68,6 +68,7 @@
 
 {{- if .with_aws -}}
 {{-   $brews = concat $brews (list "awscli") -}}
+{{-   $casks = concat $casks (list "session-manager-plugin") -}}
 {{- end -}}
 
 {{- if .with_docker -}}
