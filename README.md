@@ -83,9 +83,9 @@ The repository uses a multi-dimensional identity model based on hostname. Each h
 
 ### Layer 3: Peripherals
 
-| Hostname                   | elgato | insta360 | scanner |
-| -------------------------- | :----: | :------: | :-----: |
-| VEBERArnaud-MacMini2023s   |   ✓    |    ✓     |    ✓    |
+| Hostname                   | bambu | elgato | insta360 | scanner |
+| -------------------------- | :---: | :----: | :------: | :-----: |
+| VEBERArnaud-MacMini2023s   |   ✓   |   ✓    |    ✓     |    ✓    |
 
 ### Layer 4: Tools (derived from projects)
 

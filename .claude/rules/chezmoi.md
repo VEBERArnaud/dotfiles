@@ -67,6 +67,7 @@ Available in `.tmpl` files via `{{ .variable }}`:
 
 ### Peripheral Flags (hostname-based)
 
+- `has_bambu` - Bambu Lab 3D printer
 - `has_elgato` - Elgato Stream Deck and Wave Link
 - `has_insta360` - Insta360 Link webcam
 - `has_scanner` - Fujitsu ScanSnap scanner
