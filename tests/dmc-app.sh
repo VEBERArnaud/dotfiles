@@ -33,7 +33,7 @@ CONFIG="${WORK}/chezmoi.toml"
     for flag in is_mac is_linux is_windows is_unix is_apple_silicon \
         user_dmc user_emmett user_veberarnaud \
         project_personal project_dmc project_emmett project_vbr_tech project_eurosport project_mega_lap \
-        has_elgato has_insta360 has_scanner has_ssh_key \
+        has_bambu has_elgato has_insta360 has_scanner has_ssh_key \
         with_android with_aws with_consul with_docker with_javascript with_nomad with_packer with_terraform with_rust with_swift; do
         echo "  ${flag} = false"
     done

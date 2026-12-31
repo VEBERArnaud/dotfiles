@@ -148,6 +148,10 @@
     ) -}}
 {{- end -}}
 
+{{- if .has_bambu -}}
+{{-   $casks = concat $casks (list "bambu-studio") -}}
+{{- end -}}
+
 {{- if .has_elgato -}}
 {{-   $casks = concat $casks (list
         "elgato-stream-deck"

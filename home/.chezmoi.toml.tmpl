@@ -19,6 +19,7 @@
 {{- $project_vbr_tech := false -}}
 
 {{/* peripherals */}}
+{{- $has_bambu := false -}}
 {{- $has_elgato := false -}}
 {{- $has_insta360 := false -}}
 {{- $has_scanner := false -}}
@@ -81,6 +82,7 @@
 {{- if eq .chezmoi.hostname "VEBERArnaud-MacMini2023s" -}}
 {{-   $has_ssh_key = true -}}
 {{-   $user_veberarnaud = true -}}
+{{-   $has_bambu = true -}}
 {{-   $has_elgato = true -}}
 {{-   $has_insta360 = true -}}
 {{-   $has_scanner = true -}}
@@ -165,6 +167,7 @@
     project_mega_lap = {{ $project_mega_lap }}
     project_personal = {{ $project_personal }}
     project_vbr_tech = {{ $project_vbr_tech }}
+    has_bambu = {{ $has_bambu }}
     has_elgato = {{ $has_elgato }}
     has_insta360 = {{ $has_insta360 }}
     has_scanner = {{ $has_scanner }}
